@@ -59,11 +59,23 @@ def check_password(pw, stored):
         return False
 
 
+def write_private(path, text):
+    """Create/replace a file that only the owner can read, with no readable window."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 def load_secret():
-    if not SECRET_FILE.exists():
-        SECRET_FILE.write_text(secrets.token_hex(32))
-        SECRET_FILE.chmod(0o600)
-    return bytes.fromhex(SECRET_FILE.read_text().strip())
+    # Read on every check, so --set-password logs everyone out without a restart.
+    try:
+        return bytes.fromhex(SECRET_FILE.read_text().strip())
+    except (OSError, ValueError):
+        write_private(SECRET_FILE, secrets.token_hex(32))
+        return bytes.fromhex(SECRET_FILE.read_text().strip())
 
 
 def make_token(secret, now=None):
@@ -374,7 +386,7 @@ DELAYED = {"reboot", "shutdown"}  # answer the browser first, then go down
 
 class App:
     def __init__(self):
-        self.secret = load_secret()
+        load_secret()
         self.limiter = LoginLimiter()
         self.stats = Stats()
 
@@ -382,6 +394,7 @@ class App:
 class Handler(BaseHTTPRequestHandler):
     app: "App"
     server_version = "PiDashboard/1.0"
+    timeout = 60  # a stalled client cannot hold a thread forever
 
     def log_message(self, *args):
         if os.environ.get("DASH_DEBUG"):
@@ -406,11 +419,19 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def authed(self):
-        return token_valid(self.app.secret, self.cookie_token())
+        return token_valid(load_secret(), self.cookie_token())
+
+    def body_size(self):
+        """Content-Length as an int; -1 when missing, negative or not a number."""
+        try:
+            n = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return -1
+        return n if n >= 0 else -1
 
     def read_json(self, limit=4096):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > limit:
+        n = self.body_size()
+        if n < 0 or n > limit:
             return None
         try:
             return json.loads(self.rfile.read(n) or b"{}")
@@ -467,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
         self.app.limiter.record(ip, ok)
         if not ok:
             return self.send_json({"error": "Wrong password"}, 403)
-        cookie = f"pidash={make_token(self.app.secret)}; Max-Age={SESSION_DAYS * 86400}; Path=/; HttpOnly; SameSite=Strict"
+        cookie = f"pidash={make_token(load_secret())}; Max-Age={SESSION_DAYS * 86400}; Path=/; HttpOnly; SameSite=Strict"
         self.send_json({"ok": True}, headers={"Set-Cookie": cookie})
 
     def action(self):
@@ -491,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def upload(self):
         q = parse_qs(urlparse(self.path).query)
-        size = int(self.headers.get("Content-Length") or -1)
+        size = self.body_size()
         if size < 0:
             return self.send_json({"error": "missing size"}, 411)
         # Without this check a missing disk would silently fill the SD card.
@@ -546,9 +567,8 @@ def set_password():
         sys.exit("Use at least 6 characters.")
     if getpass.getpass("Again: ") != pw:
         sys.exit("Passwords do not match.")
-    PASS_FILE.write_text(hash_password(pw))
-    PASS_FILE.chmod(0o600)
-    SECRET_FILE.unlink(missing_ok=True)  # log out every old session
+    write_private(PASS_FILE, hash_password(pw))
+    write_private(SECRET_FILE, secrets.token_hex(32))  # log out every old session
     print("Password saved.")
 
 
