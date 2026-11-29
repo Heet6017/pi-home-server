@@ -326,6 +326,13 @@ def list_dir(rel):
     return {"path": rel_of(d), "items": out}
 
 
+INLINE_OK = {
+    "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif",
+    "video/mp4", "video/quicktime", "video/webm", "video/x-m4v",
+    "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/x-wav", "application/pdf", "text/plain",
+}
+
+
 def parse_range(header, size):
     """'bytes=a-b' -> (start, end) inclusive; None = whole file; 'bad' = not satisfiable."""
     m = re.fullmatch(r"bytes=(\d*)-(\d*)", (header or "").strip())
@@ -757,8 +764,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         start, end = rng or (0, size - 1)
+        ctype = mimetypes.guess_type(f.name)[0] or ""
+        if ctype not in INLINE_OK:  # html/svg/js from the disk must never run on the dashboard's origin
+            inline, ctype = False, "application/octet-stream"
         self.send_response(206 if rng else 200)
-        self.send_header("Content-Type", mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+        self.send_header("Content-Type", ctype)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; media-src 'self'")
         self.send_header("Content-Length", str(max(0, end - start + 1)))
         self.send_header("Accept-Ranges", "bytes")  # lets iPhone Safari play and seek videos
         if rng:
