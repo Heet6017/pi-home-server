@@ -145,6 +145,9 @@ nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));tr
 .copy:active{transform:scale(.97,.94)}
 .copy .lbl{font-size:12px;color:var(--muted);display:block}
 .copy .val{font-size:15px}
+.addr-grid{display:grid;gap:10px;margin-top:4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.copy.addr .val{font-size:17px;font-weight:600}
+.copy.addr .lbl b{color:var(--text)}
 .copy .ok{opacity:0;transform:scale(.4);transition:all var(--move) var(--spring);color:var(--green)}
 .copy.done .ok{opacity:1;transform:scale(1)}
 .signal{display:inline-flex;align-items:flex-end;gap:3px;height:16px}
@@ -202,7 +205,8 @@ nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));tr
 .hold-row{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 .hold{position:relative;min-height:84px;padding:14px 18px;border-radius:20px;display:flex;align-items:center;gap:14px;text-align:left;
   background:var(--surface);border:1px solid var(--line);transition:transform 220ms var(--ease-out);user-select:none;-webkit-user-select:none;touch-action:none}
-.hold svg.prog{width:52px;height:52px;flex:none;transform:rotate(-90deg)}
+.hold .ri{position:relative;width:52px;height:52px;flex:none}
+.hold svg.prog{position:absolute;inset:0;width:52px;height:52px;transform:rotate(-90deg)}
 .hold svg.prog circle{fill:none;stroke-width:5}
 .hold .ttl{font-weight:700;font-size:17px;display:block}
 .hold .sub{font-size:13px;color:var(--muted)}
@@ -210,7 +214,7 @@ nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));tr
 .hold.near{animation:jitter 90ms linear infinite}
 @keyframes jitter{50%{transform:scale(.96) translateX(1.5px)}}
 .hold.danger .bar-c{stroke:var(--red)} .hold.warn .bar-c{stroke:var(--amber)}
-.hold .ico{position:absolute;left:31px;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)}
+.hold .ico{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)}
 .note{font-size:13px;color:var(--muted);max-width:520px}
 
 /* ---------- stage: dims everything to focus on one moment */
@@ -373,12 +377,21 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
       <section class="view" id="view-network" role="tabpanel">
         <div class="section-title"><h2>Ways to reach your server</h2></div>
         <div class="grid">
+          <div class="card span-2" style="--i:0">
+            <h3>Copy &amp; paste these</h3>
+            <div class="addr-grid">
+              <button class="copy addr" data-copy-id="aHome"><span><span class="lbl"><b>🏠 At home</b> · Windows File Explorer address bar</span><span class="val mono" id="aHome">–</span></span><span class="ok">✓</span></button>
+              <button class="copy addr" data-copy-id="aTsWin"><span><span class="lbl"><b>🌍 Anywhere</b> · Windows File Explorer (Tailscale ON)</span><span class="val mono" id="aTsWin">–</span></span><span class="ok">✓</span></button>
+              <button class="copy addr" data-copy-id="aTsIos"><span><span class="lbl"><b>📱 iPhone</b> · Files → ⋯ → Connect to Server (Tailscale ON)</span><span class="val mono" id="aTsIos">–</span></span><span class="ok">✓</span></button>
+              <button class="copy addr" data-copy-id="aDash"><span><span class="lbl"><b>📊 This dashboard</b> · any browser, anywhere (Tailscale ON)</span><span class="val mono" id="aDash">–</span></span><span class="ok">✓</span></button>
+            </div>
+            <p class="tip">Login for the hard disk: username <b class="mono" id="aUser">your Pi username</b> and your Samba password. At home the 🌍 addresses work too, so you can always use those.</p>
+          </div>
           <div class="card" style="--i:1">
             <div class="net-head"><div class="net-ico" style="color:var(--teal)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 18v-3M12 18v-3M16 18v-3M9 6V3h6v3"/></svg></div>
               <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Ethernet</h3><span class="muted" style="font-size:13px" id="ethState">–</span></div>
               <span class="spacer"></span><span class="dot" id="ethDot"></span></div>
             <dl class="kv"><dt>IP address</dt><dd class="mono" id="ethIp">–</dd><dt>Link speed</dt><dd id="ethSpeed">–</dd><dt>Traffic now</dt><dd id="ethRate">–</dd></dl>
-            <button class="copy" data-copy-id="ethShare"><span><span class="lbl">Windows share address</span><span class="val mono" id="ethShare">–</span></span><span class="ok">✓</span></button>
           </div>
 
           <div class="card" style="--i:2">
@@ -386,7 +399,6 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
               <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Wi-Fi</h3><span class="muted" style="font-size:13px" id="wifiState">–</span></div>
               <span class="spacer"></span><span class="signal" id="wifiBars"><i></i><i></i><i></i><i></i></span></div>
             <dl class="kv"><dt>Network</dt><dd id="wifiSsid">–</dd><dt>IP address</dt><dd class="mono" id="wifiIp">–</dd><dt>Signal</dt><dd id="wifiSig">–</dd><dt>Traffic now</dt><dd id="wifiRate">–</dd></dl>
-            <button class="copy" data-copy-id="wifiShare"><span><span class="lbl">Windows share address</span><span class="val mono" id="wifiShare">–</span></span><span class="ok">✓</span></button>
           </div>
 
           <div class="card" style="--i:3">
@@ -394,8 +406,6 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
               <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Tailscale</h3><span class="muted" style="font-size:13px" id="tsState">–</span></div>
               <span class="spacer"></span><span class="dot" id="tsDot2"></span></div>
             <dl class="kv"><dt>Tailscale IP</dt><dd class="mono" id="tsIp">–</dd><dt>Name</dt><dd class="mono" id="tsName">–</dd><dt>Traffic now</dt><dd id="tsRate">–</dd></dl>
-            <button class="copy" data-copy-id="tsShare"><span><span class="lbl">Share address from anywhere</span><span class="val mono" id="tsShare">–</span></span><span class="ok">✓</span></button>
-            <button class="copy" data-copy-id="tsSmb"><span><span class="lbl">iPhone Files → Connect to Server</span><span class="val mono" id="tsSmb">–</span></span><span class="ok">✓</span></button>
           </div>
 
           <div class="card" style="--i:4">
@@ -451,13 +461,13 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
             <h3 style="margin-bottom:14px">Whole Raspberry Pi — press and hold</h3>
             <div class="hold-row">
               <button class="hold warn" id="holdReboot" data-action="reboot">
-                <svg class="prog" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" stroke="rgba(255,255,255,.1)"/><circle class="bar-c" cx="26" cy="26" r="22" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg>
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+                <span class="ri"><svg class="prog" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" stroke="rgba(255,255,255,.1)"/><circle class="bar-c" cx="26" cy="26" r="22" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg>
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></span>
                 <span><span class="ttl">Restart</span><span class="sub">Back in about 1 minute</span></span>
               </button>
               <button class="hold danger" id="holdShutdown" data-action="shutdown">
-                <svg class="prog" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" stroke="rgba(255,255,255,.1)"/><circle class="bar-c" cx="26" cy="26" r="22" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg>
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
+                <span class="ri"><svg class="prog" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" stroke="rgba(255,255,255,.1)"/><circle class="bar-c" cx="26" cy="26" r="22" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg>
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></span>
                 <span><span class="ttl">Shut down</span><span class="sub">Turn on again: unplug and replug power</span></span>
               </button>
             </div>
@@ -497,7 +507,7 @@ function bytes(n, d = 1) {
 const rate = n => n == null ? "–" : bytes(n) + "/s";
 function dur(s) {
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+  return d ? `${d} day${d > 1 ? "s" : ""} ${h} hr` : h ? `${h} hr ${m} min` : m ? `${m} min` : `${s} sec`;
 }
 function setText(id, v) { const el = document.getElementById(id); if (el && el.textContent !== String(v)) el.textContent = v; }
 function toast(msg, ms = 2600) {
@@ -611,7 +621,7 @@ function render(s) {
   const msg = problems.join(" · ");
   if (msg && alert.textContent !== msg) { alert.textContent = msg; replay(alert, "show"); }
   if (!msg) alert.classList.remove("show");
-  setText("uptime", "up " + dur(s.uptime));
+  setText("uptime", "Running for " + dur(s.uptime));
   $("#shareDot").className = "dot " + (s.share_on ? "" : "off"); setText("shareChip", s.share_on ? "File share ON" : "File share OFF");
   const ts = s.tailscale || {};
   $("#tsDot").className = "dot " + (ts.running ? "" : "off"); setText("tsChip", ts.running ? "Tailscale connected" : "Tailscale off");
@@ -665,19 +675,25 @@ function renderNetwork(s) {
   $("#ethDot").className = "dot " + (ethOn ? "live" : "off");
   setText("ethState", ethOn ? "Connected" : "Cable not connected");
   setText("ethIp", eth.ip || "–"); setText("ethSpeed", eth.speed_mbps ? eth.speed_mbps + " Mbit/s" : "–");
-  setText("ethRate", ifaceRate(s, IFACE_ETH)); setText("ethShare", eth.ip ? `\\\\${eth.ip}\\hdd` : "–");
+  setText("ethRate", ifaceRate(s, IFACE_ETH));
+  // one clear address per use; Ethernet wins over Wi-Fi at home because it is faster
+  const home = eth.ip || wl.ip, port = location.port ? ":" + location.port : "";
+  setText("aHome", home ? `\\\\${home}\\hdd` : "Not connected");
+  setText("aTsWin", ts.ip ? `\\\\${ts.ip}\\hdd` : "Tailscale is off");
+  setText("aTsIos", ts.ip ? `smb://${ts.ip}` : "Tailscale is off");
+  setText("aDash", ts.ip ? `http://${ts.ip}${port}` : `http://${home || location.hostname}${port}`);
+  if (s.user) setText("aUser", s.user);
 
   setText("wifiState", wl.ip ? "Connected" : "Not connected");
   setText("wifiSsid", wl.ssid || "–"); setText("wifiIp", wl.ip || "–");
   const dbm = wl.signal_dbm, lvl = dbm == null ? 0 : dbm > -55 ? 4 : dbm > -65 ? 3 : dbm > -75 ? 2 : 1;
   $$("#wifiBars i").forEach((b, i) => b.classList.toggle("on", i < lvl));
   setText("wifiSig", dbm == null ? "–" : `${dbm} dBm · ${["", "weak", "fair", "good", "excellent"][lvl]}`);
-  setText("wifiRate", ifaceRate(s, IFACE_WIFI)); setText("wifiShare", wl.ip ? `\\\\${wl.ip}\\hdd` : "–");
+  setText("wifiRate", ifaceRate(s, IFACE_WIFI));
 
   $("#tsDot2").className = "dot " + (ts.running ? "live" : "off");
   setText("tsState", ts.running ? "Reachable from anywhere" : ts.installed ? "Installed, not connected" : "Not installed");
   setText("tsIp", ts.ip || "–"); setText("tsName", ts.name || "–"); setText("tsRate", ifaceRate(s, IFACE_TS));
-  setText("tsShare", ts.ip ? `\\\\${ts.ip}\\hdd` : "–"); setText("tsSmb", ts.ip ? `smb://${ts.ip}` : "–");
   const peers = ts.peers || [], ul = $("#peers");
   const html = peers.length ? peers.map(p => `<li><span class="dot ${p.online ? "live" : "off"}"></span><span>${esc(p.name || "?")} <span class="muted">· ${esc(p.os || "")}</span></span><span class="mono">${esc(p.ip || "")}</span></li>`).join("")
     : `<li class="muted">No other devices yet</li>`;

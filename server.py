@@ -301,6 +301,7 @@ class Stats:
         temp = read("/sys/class/thermal/thermal_zone0/temp").strip()
         return {
             "host": socket.gethostname(),
+            "user": getpass.getuser(),  # the Samba login is the same user the service runs as
             "model": self.model,
             "time": int(time.time()),
             "uptime": int(float(read("/proc/uptime", "0").split()[0])),
@@ -318,15 +319,15 @@ class Stats:
             "backup": self.backups(),
         }
 
-DEMO_STATE = {"share_on": True}
+DEMO_STATE = {"share_on": True, "started": time.time()}
 
 
 def demo_snapshot(stats):
     t = 52 + 6 * random.random()
     gb = 1000**3
     return {
-        "host": "HEET-PATEL", "model": "Raspberry Pi 4 Model B (demo)", "time": int(time.time()),
-        "uptime": 3 * 86400 + 4 * 3600, "load": (0.42, 0.37, 0.30), "cpu": round(8 + 20 * random.random(), 1),
+        "host": "HEET-PATEL", "user": "heet_patel", "model": "Raspberry Pi 4 Model B (demo)", "time": int(time.time()),
+        "uptime": int(time.time() - DEMO_STATE["started"]), "load": (0.42, 0.37, 0.30), "cpu": round(8 + 20 * random.random(), 1),
         "temp_c": round(t, 1), "throttled": {"now": [], "since_boot": []},
         "mem": {"total": 4 * gb, "used": int(1.3 * gb)},
         "disk": {"mounted": True, "total": 1000 * gb, "used": 271 * gb, "free": 729 * gb},
