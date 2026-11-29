@@ -60,7 +60,7 @@ main{padding:4px 16px calc(110px + var(--safe-b));max-width:1240px;width:100%;ma
 
 /* bottom tab bar on phones (thumb zone), side rail on big screens */
 nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));transform:translateX(-50%);
-  display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;width:min(460px,calc(100% - 24px));
+  display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;width:min(540px,calc(100% - 16px));
   background:rgba(16,20,34,.78);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
   border:1px solid var(--line);border-radius:26px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 .tab{position:relative;z-index:1;min-height:58px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
@@ -217,6 +217,48 @@ nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));tr
 .hold .ico{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)}
 .note{font-size:13px;color:var(--muted);max-width:520px}
 
+/* ---------- files */
+.fb-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;font-size:15px;min-width:0}
+.crumbs button{min-height:40px;padding:0 8px;border-radius:10px;color:var(--muted)}
+.crumbs button:last-child{color:var(--text);font-weight:600}
+.crumbs button:hover{background:var(--surface-2)}
+.tool{min-height:var(--hit);padding:0 16px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);font-weight:600;font-size:14px;transition:transform var(--snap) var(--ease-out)}
+.tool:active{transform:scale(.94)}
+.fb-list{list-style:none;margin:0;padding:0;display:grid}
+.fb-list li{display:flex;align-items:center;border-bottom:1px solid var(--line);animation:poseIn 360ms var(--ease-out) both;animation-delay:calc(var(--i,0) * 18ms)}
+.fb-open{flex:1;min-width:0;min-height:58px;display:flex;align-items:center;gap:12px;padding:6px 4px;text-align:left;border-radius:12px;transition:background var(--snap)}
+.fb-open:hover{background:var(--surface)}
+.fb-open .ic{font-size:24px;width:34px;text-align:center;flex:none}
+.fb-open .nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-open .mt{display:block;font-size:13px;color:var(--muted)}
+.fb-more{min-width:var(--hit);min-height:var(--hit);border-radius:14px;color:var(--muted);font-size:22px}
+.fb-more:hover{background:var(--surface-2);color:var(--text)}
+.empty{padding:30px 0;text-align:center;color:var(--muted)}
+.sheet-bg{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity 260ms var(--ease-in-out)}
+.sheet-bg.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;z-index:71;left:50%;bottom:calc(12px + var(--safe-b));width:min(420px,calc(100% - 24px));transform:translate(-50%,120%);
+  background:#151A2C;border:1px solid var(--line);border-radius:24px;padding:10px;display:grid;gap:6px;transition:transform 480ms var(--spring)}
+.sheet.show{transform:translate(-50%,0)}
+.sheet .ttl{padding:8px 12px 4px;font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet button{min-height:56px;border-radius:16px;font-size:17px;font-weight:600;background:var(--surface);text-align:center}
+.sheet button.danger{color:var(--red)}
+.sheet button:active{transform:scale(.97)}
+
+/* ---------- history chart, health, services, updates */
+.seg{display:inline-flex;padding:3px;border-radius:12px;background:var(--surface-2);gap:2px}
+.seg button{min-height:36px;padding:0 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);transition:all var(--snap)}
+.seg button[aria-selected=true]{background:rgba(255,255,255,.12);color:var(--text)}
+.hist{width:100%;height:150px;margin-top:12px;display:block}
+.hist .line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
+.hist .area{opacity:.15}
+.svc{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.svc li{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--surface-2)}
+.svc li span.n{flex:1}
+.log{max-height:220px;overflow:auto;margin:12px 0 0;padding:12px;border-radius:12px;background:rgba(0,0,0,.35);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;color:#B9C1D6}
+.health-v{font-size:26px;font-weight:700;margin-top:6px}
+.health-v.healthy{color:var(--green)} .health-v.warning{color:var(--amber)} .health-v.failing{color:var(--red)}
+
 /* ---------- stage: dims everything to focus on one moment */
 .stage{position:fixed;inset:0;z-index:80;display:grid;place-items:center;pointer-events:none;opacity:0;
   background:radial-gradient(circle at 50% 45%,rgba(7,10,18,.55),rgba(3,4,8,.94));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity 380ms var(--ease-in-out)}
@@ -294,8 +336,10 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M1.5 9a15 15 0 0 1 21 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></svg>Network</button>
     <button class="tab" role="tab" data-view="backup" aria-selected="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="8.5" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>Backup</button>
+    <button class="tab" role="tab" data-view="files" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Files</button>
     <button class="tab" role="tab" data-view="power" aria-selected="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>Power</button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>System</button>
   </nav>
 
   <div class="content">
@@ -370,6 +414,38 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
             <div class="legend"><span>↓ <b id="rx">–</b></span><span>↑ <b id="tx">–</b></span></div>
             <svg class="spark" id="netSpark" viewBox="0 0 300 54" preserveAspectRatio="none"><path stroke="var(--teal)"/><path stroke="var(--violet)" opacity=".8"/></svg>
           </div>
+
+          <div class="card" style="--i:6">
+            <h3>Hard disk health</h3>
+            <div class="health-v" id="hVerdict">Checking…</div>
+            <dl class="kv" style="margin-top:10px" id="hKv"></dl>
+          </div>
+
+          <div class="card span-2" style="--i:7">
+            <div class="row between" style="flex-wrap:wrap"><h3>Last 24 hours</h3>
+              <div class="seg" id="histSeg"><button data-k="1" aria-selected="true">Temperature</button><button data-k="2" aria-selected="false">CPU</button><button data-k="3" aria-selected="false">Disk used</button></div>
+            </div>
+            <svg class="hist" id="hist" viewBox="0 0 600 150" preserveAspectRatio="none"><path class="area"/><path class="line"/></svg>
+            <div class="legend" id="histLegend"><span class="muted">Collecting… one point every minute</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- FILES ---------------- -->
+      <section class="view" id="view-files" role="tabpanel">
+        <div class="section-title"><h2>Files on the hard disk</h2></div>
+        <div class="card" style="--i:1">
+          <div class="fb-bar">
+            <nav class="crumbs" id="crumbs" aria-label="Folder path"></nav>
+            <span class="spacer"></span>
+            <button class="tool" id="fbNew">＋ New folder</button>
+            <button class="tool" id="fbUp">⬆ Upload here</button>
+            <input type="file" id="fbFiles" multiple hidden>
+          </div>
+          <div class="row between hidden" id="fbProgRow" style="font-size:14px"><span id="fbProgText"></span><span class="muted mono" id="fbProgPct"></span></div>
+          <div class="bar hidden" id="fbProgWrap" style="margin-bottom:8px"><i id="fbProg"></i></div>
+          <ul class="fb-list" id="fbList"><li class="empty">Loading…</li></ul>
+          <p class="tip">Tap a photo or video to open it. Delete moves items to a hidden <span class="mono">.dashboard-trash</span> folder on the disk, so one tap never erases anything.</p>
         </div>
       </section>
 
@@ -447,7 +523,7 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
 
       <!-- ---------------- POWER ---------------- -->
       <section class="view" id="view-power" role="tabpanel">
-        <div class="section-title"><h2>Power</h2></div>
+        <div class="section-title"><h2>System</h2></div>
         <div class="grid">
           <div class="card power-card span-2" style="--i:1">
             <h3>File server</h3>
@@ -457,7 +533,17 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
             </button>
             <p class="note">OFF stops sharing the hard disk (Windows, iPhone Files, Tailscale). The Pi and this dashboard keep running, so you can switch it back ON from here any time.</p>
           </div>
-          <div class="card span-2" style="--i:2">
+          <div class="card" style="--i:2">
+            <h3>Services</h3>
+            <ul class="svc" id="svc"></ul>
+          </div>
+          <div class="card" style="--i:3">
+            <div class="row between"><h3>Software updates</h3><span class="chip" id="updCount">–</span></div>
+            <p class="muted" id="updMsg" style="margin:10px 0 14px;font-size:14px">Keeps the Pi safe and fast. Takes a few minutes; the dashboard stays open.</p>
+            <button class="cta" id="updBtn" style="width:100%">Update now</button>
+            <pre class="log hidden" id="updLog"></pre>
+          </div>
+          <div class="card span-2" style="--i:4">
             <h3 style="margin-bottom:14px">Whole Raspberry Pi — press and hold</h3>
             <div class="hold-row">
               <button class="hold warn" id="holdReboot" data-action="reboot">
@@ -485,6 +571,15 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
 </div>
 <div class="blackout" id="blackout"><div><img src="/icon.svg" alt="" width="64" height="64" style="opacity:.6"><h2 style="margin-top:16px">Server is off</h2><p class="muted">Wait until the green light stops blinking.<br>To turn it on, unplug the power cable and plug it back in.</p></div></div>
 <div class="toast" id="toast" role="status"></div>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTtl">
+  <div class="ttl" id="sheetTtl"></div>
+  <button data-act="open">Open</button>
+  <button data-act="download">Download</button>
+  <button data-act="rename">Rename</button>
+  <button data-act="trash" class="danger">Delete</button>
+  <button data-act="cancel">Cancel</button>
+</div>
 
 <script>
 "use strict";
@@ -544,7 +639,8 @@ function showLogin(hasPw) {
 }
 function showApp() {
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
-  movePill(); poll();
+  movePill(); poll(); loadHistory();
+  if ($("#view-files").classList.contains("active")) loadDir();
 }
 $("#loginForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -576,6 +672,10 @@ function showView(name, push = true) {
   $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
   movePill(); scrollTo({ top: 0, behavior: "smooth" });
   if (push) history.replaceState(null, "", "#" + name);
+  if (!$("#app").classList.contains("hidden")) {
+    if (name === "files") loadDir();
+    if (name === "overview") loadHistory();
+  }
 }
 $$(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
 addEventListener("resize", movePill);
@@ -666,6 +766,7 @@ function render(s) {
   const np = $$("#netSpark path"); np[0].setAttribute("d", sparkPath(hist.rx, nmax)); np[1].setAttribute("d", sparkPath(hist.tx, nmax));
 
   renderNetwork(s); renderBackup(s.backup); renderPower(s);
+  renderHealth(s.health); renderServices(s.services); renderUpdates(s.updates);
 }
 
 function ifaceRate(s, k) { const n = s.net[k]; return n ? `↓ ${rate(n.rx)}  ↑ ${rate(n.tx)}` : "–"; }
@@ -762,10 +863,10 @@ async function startUpload(files) {
   else if (failed) toast(`${failed} file(s) failed. Tap Choose again to retry them.`, 4000);
   poll();
 }
-function sendFile(file, onProgress) {
+function sendFile(file, onProgress, dir) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open("POST", `/api/upload?name=${encodeURIComponent(file.name)}&mtime=${file.lastModified || 0}`);
+    x.open("POST", `/api/upload?name=${encodeURIComponent(file.name)}&mtime=${file.lastModified || 0}${dir != null ? "&dir=" + encodeURIComponent(dir) : ""}`);
     x.setRequestHeader("X-Pi-Dash", "1");
     x.setRequestHeader("Content-Type", "application/octet-stream");
     x.upload.onprogress = e => e.lengthComputable && onProgress(e.loaded / e.total);
@@ -893,6 +994,167 @@ async function doPower(action) {
     setTimeout(wait, 3000);
   }
 }
+
+// ------------------------------------------------ disk health, services, updates
+function renderHealth(h) {
+  const v = $("#hVerdict"), kv = $("#hKv");
+  if (!h || !h.available) { v.className = "health-v"; v.textContent = h ? h.reason : "–"; kv.innerHTML = ""; kv.dataset.h = ""; return; }
+  v.className = "health-v " + h.verdict;
+  v.textContent = { healthy: "Healthy ✓", warning: "Warning: back up now", failing: "Failing: copy files off" }[h.verdict];
+  const html = `<dt>Model</dt><dd>${esc(h.model || "–")}</dd><dt>Disk temperature</dt><dd>${h.temp_c ?? "–"} °C</dd>` +
+    `<dt>Powered on</dt><dd>${h.power_on_hours != null ? Math.round(h.power_on_hours / 24) + " days total" : "–"}</dd><dt>Bad sectors</dt><dd>${h.bad_sectors}</dd>`;
+  if (kv.dataset.h !== html) { kv.innerHTML = html; kv.dataset.h = html; }
+}
+function renderServices(list) {
+  if (!list) return;
+  const html = list.map(s => `<li><span class="dot ${s.active ? "live" : "bad"}"></span><span class="n">${esc(s.name)}<br><span class="muted" style="font-size:13px">${s.active ? "Running" : "Stopped"}</span></span><button class="tool" data-unit="${esc(s.unit)}">Restart</button></li>`).join("");
+  const ul = $("#svc"); if (ul.dataset.h !== html) { ul.innerHTML = html; ul.dataset.h = html; }
+}
+$("#svc").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-unit]"); if (!b) return;
+  const unit = b.dataset.unit; b.disabled = true; b.textContent = "Restarting…";
+  try {
+    const r = await api("/api/action", { method: "POST", body: JSON.stringify({ action: "restart_" + unit }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "failed");
+    toast("Restarted " + unit);
+    if (unit === "pi-dashboard") setTimeout(() => location.reload(), 6000);
+  } catch (err) { toast("Could not restart: " + err.message, 4000); }
+  finally { $("#svc").dataset.h = ""; poll(); }
+});
+let updTimer = 0;
+function renderUpdates(u) {
+  if (!u) return;
+  setText("updCount", u.running ? "Updating…" : u.upgradable == null ? "Checking…" : u.upgradable ? `${u.upgradable} available` : "Up to date");
+  const btn = $("#updBtn"); btn.disabled = u.running; btn.textContent = u.running ? "Updating…" : "Update now";
+  if (u.reboot_required && !u.running) setText("updMsg", "Updates installed. Restart the Pi (below) to finish.");
+  if (u.running && !updTimer) watchUpdate();
+}
+$("#updBtn").addEventListener("click", async () => {
+  const j = await (await api("/api/update", { method: "POST" })).json().catch(() => ({}));
+  if (!j.ok) return toast(j.error || "Could not start", 4000);
+  toast("Update started"); watchUpdate();
+});
+async function watchUpdate() {
+  clearTimeout(updTimer); updTimer = 1;
+  const log = $("#updLog"); log.classList.remove("hidden");
+  try {
+    const u = await (await api("/api/updates")).json();
+    log.textContent = u.log.join("\n"); log.scrollTop = log.scrollHeight;
+    renderUpdates(u);
+    if (u.running) { updTimer = setTimeout(watchUpdate, 2000); return; }
+    toast(u.ok ? "Update finished ✓" : "Update failed. See the log.", 4000);
+  } catch { updTimer = setTimeout(watchUpdate, 4000); return; }
+  updTimer = 0;
+}
+
+// ------------------------------------------------ 24 h history chart
+let histData = [], histKey = 1;
+const HIST = { 1: { unit: "°C", color: "var(--amber)" }, 2: { unit: "%", color: "var(--violet)" }, 3: { unit: "%", color: "var(--blue)" } };
+async function loadHistory() {
+  try { histData = await (await api("/api/history")).json(); drawHistory(); } catch {}
+}
+function drawHistory() {
+  const cfg = HIST[histKey], pts = histData.filter(p => p[histKey] != null);
+  const svg = $("#hist"), line = svg.querySelector(".line"), area = svg.querySelector(".area");
+  line.style.stroke = cfg.color; area.style.fill = cfg.color;
+  if (pts.length < 2) { line.setAttribute("d", ""); area.setAttribute("d", ""); return; }
+  const vals = pts.map(p => p[histKey]), min = Math.min(...vals), max = Math.max(...vals);
+  const pad = Math.max(1, (max - min) * .15), lo = min - pad, hi = max + pad;
+  const t1 = Date.now() / 1000, t0 = t1 - 86400;
+  const x = t => Math.max(0, (t - t0) / 86400 * 600).toFixed(1), y = v => (145 - (v - lo) / (hi - lo) * 135).toFixed(1);
+  let d = "", prevT = 0;
+  for (const p of pts) { d += (prevT && p[0] - prevT < 300 ? "L" : "M") + x(p[0]) + "," + y(p[histKey]); prevT = p[0]; }
+  line.setAttribute("d", d);
+  area.setAttribute("d", `M${x(pts[0][0])},150 L` + d.slice(1).replace(/M/g, "L") + ` L${x(pts.at(-1)[0])},150 Z`);
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length, f = v => v.toFixed(1) + cfg.unit;
+  $("#histLegend").innerHTML = `<span>Now <b>${f(vals.at(-1))}</b></span><span>Low <b>${f(min)}</b></span><span>High <b>${f(max)}</b></span><span>Average <b>${f(avg)}</b></span>`;
+}
+$$("#histSeg button").forEach(b => b.addEventListener("click", () => {
+  histKey = +b.dataset.k; $$("#histSeg button").forEach(x => x.setAttribute("aria-selected", x === b)); drawHistory();
+}));
+setInterval(() => { if (!document.hidden && !$("#app").classList.contains("hidden")) loadHistory(); }, 60000);
+
+// ------------------------------------------------ file browser
+let fbPath = "", fbItems = [], fbSel = null;
+const ICONS = [[/\.(jpe?g|png|heic|heif|gif|webp|bmp)$/i, "🖼️"], [/\.(mov|mp4|m4v|mkv|avi|webm)$/i, "🎬"], [/\.(mp3|m4a|wav|flac|aac)$/i, "🎵"],
+  [/\.(pdf|docx?|xlsx?|pptx?|txt|md)$/i, "📄"], [/\.(zip|rar|7z|tar|gz)$/i, "🗜️"]];
+const iconFor = it => it.dir ? "📁" : (ICONS.find(([r]) => r.test(it.name)) || [0, "📦"])[1];
+const VIEWABLE = /\.(jpe?g|png|gif|webp|heic|heif|mov|mp4|m4v|webm|mp3|m4a|wav|pdf|txt)$/i;
+const joinP = (a, b) => (a ? a + "/" : "") + b;
+const dl = (p, inline) => `/api/download?path=${encodeURIComponent(p)}${inline ? "&inline=1" : ""}`;
+async function loadDir(p = fbPath) {
+  try {
+    const r = await api("/api/files?path=" + encodeURIComponent(p));
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "failed");
+    fbPath = j.path.replace(/^\/+/, ""); fbItems = j.items; drawDir();
+  } catch (e) { $("#fbList").innerHTML = `<li class="empty">${esc(e.message)}</li>`; }
+}
+function drawDir() {
+  const parts = fbPath ? fbPath.split("/") : [];
+  $("#crumbs").innerHTML = `<button data-p="">💽 Hard disk</button>` +
+    parts.map((n, i) => `<span class="muted">›</span><button data-p="${esc(parts.slice(0, i + 1).join("/"))}">${esc(n)}</button>`).join("");
+  $("#fbList").innerHTML = fbItems.length ? fbItems.map((it, i) =>
+    `<li style="--i:${Math.min(i, 30)}"><button class="fb-open" data-i="${i}"><span class="ic">${iconFor(it)}</span><span style="min-width:0"><span class="nm">${esc(it.name)}</span>` +
+    `<span class="mt">${it.dir ? "Folder" : bytes(it.size)} · ${new Date(it.mtime * 1000).toLocaleDateString()}</span></span></button>` +
+    `<button class="fb-more" data-i="${i}" aria-label="More actions for ${esc(it.name)}">⋯</button></li>`).join("")
+    : `<li class="empty">This folder is empty</li>`;
+}
+$("#crumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) loadDir(b.dataset.p); });
+$("#fbList").addEventListener("click", e => {
+  const b = e.target.closest("button[data-i]"); if (!b) return;
+  const it = fbItems[+b.dataset.i];
+  b.classList.contains("fb-more") ? openSheet(it) : openItem(it);
+});
+function openItem(it) {
+  const p = joinP(fbPath, it.name);
+  if (it.dir) return loadDir(p);
+  if (VIEWABLE.test(it.name)) window.open(dl(p, true), "_blank");
+  else location.href = dl(p);
+}
+function openSheet(it) {
+  fbSel = it; setText("sheetTtl", it.name);
+  $("#sheet [data-act=open]").textContent = it.dir ? "Open folder" : "Open";
+  $("#sheet [data-act=download]").classList.toggle("hidden", it.dir);
+  $("#sheet").classList.add("show"); $("#sheetBg").classList.add("show");
+  setTimeout(() => $("#sheet [data-act=open]").focus(), 50);
+}
+const closeSheet = () => { $("#sheet").classList.remove("show"); $("#sheetBg").classList.remove("show"); };
+$("#sheetBg").addEventListener("click", closeSheet);
+addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+$("#sheet").addEventListener("click", e => {
+  const act = e.target.closest("button")?.dataset.act; if (!act || !fbSel) return;
+  const it = fbSel, p = joinP(fbPath, it.name); closeSheet();
+  if (act === "open") openItem(it);
+  else if (act === "download") location.href = dl(p);
+  else if (act === "rename") { const n = prompt("New name", it.name); if (n && n.trim() && n.trim() !== it.name) fsOp("rename", p, n.trim(), "Renamed"); }
+  else if (act === "trash" && confirm(`Delete "${it.name}"?\nIt goes to the .dashboard-trash folder on the disk.`)) fsOp("trash", p, "", "Moved to trash");
+});
+async function fsOp(op, path, name, msg) {
+  try {
+    const r = await api("/api/fs", { method: "POST", body: JSON.stringify({ op, path, name }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || "failed");
+    toast(msg); loadDir();
+  } catch (e) { toast("Could not do that: " + e.message, 4000); }
+}
+$("#fbNew").addEventListener("click", () => { const n = prompt("Folder name"); if (n && n.trim()) fsOp("mkdir", fbPath, n.trim(), "Folder created"); });
+$("#fbUp").addEventListener("click", () => $("#fbFiles").click());
+$("#fbFiles").addEventListener("change", async () => {
+  const files = [...$("#fbFiles").files]; $("#fbFiles").value = ""; if (!files.length) return;
+  const total = files.reduce((a, f) => a + f.size, 0), dir = fbPath; let done = 0, ok = 0, fail = 0;
+  ["#fbProgRow", "#fbProgWrap"].forEach(s => $(s).classList.remove("hidden"));
+  for (const [i, f] of files.entries()) {
+    setText("fbProgText", `Uploading ${i + 1} of ${files.length}: ${f.name}`);
+    try {
+      await sendFile(f, p => { const pct = (done + p * f.size) / (total || 1); $("#fbProg").style.width = pct * 100 + "%"; setText("fbProgPct", Math.floor(pct * 100) + "%"); }, dir);
+      ok++;
+    } catch { fail++; }
+    done += f.size;
+  }
+  setText("fbProgText", fail ? `${ok} uploaded, ${fail} failed` : `${ok} uploaded ✓`);
+  setTimeout(() => ["#fbProgRow", "#fbProgWrap"].forEach(s => $(s).classList.add("hidden")), 2500);
+  loadDir();
+});
 
 boot();
 </script>

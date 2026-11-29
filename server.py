@@ -9,6 +9,7 @@ import getpass
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import random
 import re
@@ -19,10 +20,11 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -31,6 +33,8 @@ DISK = os.environ.get("DASH_DISK", "/mnt/hdd")
 BACKUP_DIR = Path(os.environ.get("DASH_BACKUP_DIR", os.path.join(DISK, "iPhone Backup")))
 PASS_FILE = ROOT / "password.hash"
 SECRET_FILE = ROOT / "secret.key"
+HISTORY_FILE = ROOT / "history.json"
+TRASH = ".dashboard-trash"  # deletes go here first; nothing is erased by one tap
 DEMO = os.environ.get("DASH_DEMO") == "1"  # fake stats, no system commands: try the UI on any PC
 SESSION_DAYS = 30
 FREE_SPACE_RESERVE = 1024**3  # never fill the disk to the last byte
@@ -141,6 +145,30 @@ class Cached:
             if time.time() - self.at > self.ttl:
                 self.val, self.at = self.fn(), time.time()
             return self.val
+
+
+class Background:
+    """Refresh a slow reader (seconds-long) on its own thread so page loads never wait for it."""
+
+    def __init__(self, fn, every, initial=None):
+        self.fn, self.every, self.val, self.at = fn, every, initial, 0
+        self.wake = threading.Event()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _loop(self):
+        while True:
+            try:
+                self.val = self.fn()
+            except Exception as e:  # keep the thread alive; show the reason in the UI
+                self.val = {"available": False, "reason": str(e)}
+            self.wake.wait(self.every)
+            self.wake.clear()
+
+    def __call__(self):
+        return self.val
+
+    def refresh(self):
+        self.wake.set()
 
 
 def decode_throttled(raw):
@@ -265,6 +293,228 @@ def backup_summary():
     }
 
 
+# ---------------------------------------------------------------- file browser
+
+def safe_path(rel):
+    """Map a path from the browser to a real path that is guaranteed to stay on the disk."""
+    root = os.path.realpath(DISK)
+    p = os.path.realpath(os.path.join(root, str(rel or "").replace("\\", "/").lstrip("/")))
+    if os.path.commonpath([root, p]) != root:
+        raise ValueError("path is outside the disk")
+    return Path(p)
+
+
+def rel_of(path):
+    r = os.path.relpath(path, os.path.realpath(DISK)).replace("\\", "/")
+    return "" if r == "." else r
+
+
+def list_dir(rel):
+    d = safe_path(rel)
+    out = []
+    with os.scandir(d) as it:
+        for e in it:
+            if e.name in (TRASH, "System Volume Information", "$RECYCLE.BIN") or e.name.endswith(".part"):
+                continue
+            try:
+                st = e.stat()
+                is_dir = e.is_dir()
+            except OSError:
+                continue
+            out.append({"name": e.name, "dir": is_dir, "size": 0 if is_dir else st.st_size, "mtime": int(st.st_mtime)})
+    out.sort(key=lambda x: (not x["dir"], x["name"].lower()))
+    return {"path": rel_of(d), "items": out}
+
+
+def parse_range(header, size):
+    """'bytes=a-b' -> (start, end) inclusive; None = whole file; 'bad' = not satisfiable."""
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (header or "").strip())
+    if not m or not (m.group(1) or m.group(2)):
+        return None
+    if m.group(1):
+        start = int(m.group(1))
+        end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
+    else:
+        start, end = max(0, size - int(m.group(2))), size - 1
+    return (start, end) if start <= end else "bad"
+
+
+def fs_op(op, rel, name=""):
+    target = safe_path(rel)
+    root = os.path.realpath(DISK)
+    if op == "mkdir":
+        new = target / safe_filename(name)
+        new.mkdir()
+        return rel_of(new)
+    if str(target) == root:
+        raise ValueError("cannot change the disk itself")
+    if op == "rename":
+        new = target.parent / safe_filename(name)
+        if new.exists():
+            raise FileExistsError(f"{new.name} already exists")
+        target.rename(new)
+        return rel_of(new)
+    if op == "trash":
+        bin_ = Path(root) / TRASH
+        bin_.mkdir(exist_ok=True)
+        dest = bin_ / f"{datetime.now():%Y%m%d-%H%M%S}-{target.name}"
+        shutil.move(str(target), str(dest))
+        return rel_of(dest)
+    raise ValueError("unknown operation")
+
+# ---------------------------------------------------------------- disk health
+
+def disk_device():
+    for line in read("/proc/mounts").splitlines():
+        f = line.split()
+        if len(f) > 1 and f[1] == DISK and f[0].startswith("/dev/sd"):
+            return re.sub(r"\d+$", "", f[0])  # /dev/sda1 -> /dev/sda
+    return None
+
+
+def parse_smart(j):
+    attrs = {a.get("id"): (a.get("raw") or {}).get("value", 0) for a in (j.get("ata_smart_attributes") or {}).get("table", [])}
+    bad = sum(attrs.get(i, 0) or 0 for i in (5, 197, 198))
+    passed = (j.get("smart_status") or {}).get("passed")
+    return {
+        "available": True,
+        "model": j.get("model_name"),
+        "passed": passed,
+        "verdict": "failing" if passed is False else "warning" if bad else "healthy",
+        "temp_c": (j.get("temperature") or {}).get("current"),
+        "power_on_hours": (j.get("power_on_time") or {}).get("hours"),
+        "bad_sectors": bad,
+    }
+
+
+def smart():
+    dev = disk_device()
+    if not dev or not re.fullmatch(r"/dev/sd[a-z]", dev):
+        return {"available": False, "reason": "Hard disk not found"}
+    if not os.path.exists("/usr/sbin/smartctl"):
+        return {"available": False, "reason": "Health tool not installed (run install.sh again)"}
+    for extra in (["-d", "sat"], []):  # most USB casings need -d sat
+        out = run(["sudo", "-n", "/usr/sbin/smartctl", "-j", "-H", "-A", *extra, dev], timeout=20)
+        try:
+            j = json.loads(out)
+        except json.JSONDecodeError:
+            continue
+        if "smart_status" in j:
+            return parse_smart(j)
+    return {"available": False, "reason": "This USB casing does not share health data"}
+
+# ---------------------------------------------------------------- 24 h history
+
+class History:
+    """One point a minute for 24 h: [unix time, temp °C, cpu %, disk used %]."""
+
+    def __init__(self, path, keep=1440):
+        self.path, self.keep, self.mu = path, keep, threading.Lock()
+        try:
+            self.points = json.loads(path.read_text())[-keep:]
+        except (OSError, ValueError):
+            self.points = []
+
+    def add(self, point):
+        with self.mu:
+            self.points.append(point)
+            del self.points[:-self.keep]
+
+    def get(self):
+        with self.mu:
+            return list(self.points)
+
+    def save(self):
+        with self.mu:
+            data = json.dumps(self.points)
+        try:
+            self.path.write_text(data)
+        except OSError:
+            pass
+
+
+def history_loop(hist, every=60):
+    prev, n = cpu_sample(), 0
+    while True:
+        time.sleep(every)
+        total, idle = cpu_sample()
+        pt, pi = prev
+        prev = (total, idle)
+        cpu = 0.0 if total == pt else round(100 * (1 - (idle - pi) / (total - pt)), 1)
+        temp = read("/sys/class/thermal/thermal_zone0/temp").strip()
+        d = disk(DISK)
+        hist.add([int(time.time()), round(int(temp) / 1000, 1) if temp.isdigit() else None, cpu,
+                  round(100 * d["used"] / d["total"], 2) if d.get("mounted") else None])
+        n += 1
+        if n % 5 == 0:
+            hist.save()
+
+
+def demo_history():
+    now = int(time.time())
+    return [[now - (1440 - i) * 60, round(48 + 8 * abs(((i / 120) % 2) - 1) + random.random(), 1),
+             round(5 + 25 * random.random() ** 3, 1), round(27.1 + i * 0.0002, 2)] for i in range(1440)]
+
+# ---------------------------------------------------------------- services and updates
+
+SERVICES = {"smbd": "File sharing (Samba)", "tailscaled": "Tailscale", "ssh": "SSH remote login", "pi-dashboard": "This dashboard"}
+
+
+def services():
+    return [{"unit": u, "name": n, "active": DEMO or service_active(u)} for u, n in SERVICES.items()]
+
+
+class Updater:
+    """Runs apt in the background so the page stays responsive; keeps the last lines of output."""
+
+    def __init__(self):
+        self.mu = threading.Lock()
+        self.running, self.ok, self.finished = False, None, None
+        self.log = deque(maxlen=200)
+        self.count = Background(lambda: 3 if DEMO else self.check(), 3600)
+
+    @staticmethod
+    def check():
+        out = run(["apt", "list", "--upgradable"], timeout=30)
+        return len([l for l in out.splitlines() if "/" in l]) if out else None
+
+    def status(self):
+        return {"running": self.running, "ok": self.ok, "finished": self.finished,
+                "upgradable": self.count(),
+                "reboot_required": os.path.exists("/run/reboot-required")}
+
+    def start(self):
+        with self.mu:
+            if self.running:
+                return False
+            self.running, self.ok = True, None
+            self.log.clear()
+        threading.Thread(target=self._run, daemon=True).start()
+        return True
+
+    def _run(self):
+        ok = True
+        steps = [[sys.executable, "-c", "print('demo: pretending to update')"]] if DEMO else [
+            ["sudo", "-n", "/usr/bin/apt-get", "update"],
+            ["sudo", "-n", "/usr/bin/apt-get", "-y", "upgrade"],
+        ]
+        for cmd in steps:
+            self.log.append("$ " + " ".join(cmd[2:] if cmd[0] == "sudo" else cmd))
+            try:
+                p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+                for line in p.stdout:
+                    self.log.append(line.rstrip())
+                ok = p.wait() == 0 and ok
+            except OSError as e:
+                self.log.append(str(e))
+                ok = False
+            if not ok:
+                break
+        self.count.refresh()
+        with self.mu:
+            self.running, self.ok, self.finished = False, ok, int(time.time())
+
+
 class Stats:
     def __init__(self):
         self.mu = threading.Lock()
@@ -276,6 +526,11 @@ class Stats:
         self.share = Cached(lambda: service_active("smbd"), 2)
         self.backups = Cached(backup_summary, 20)
         self.model = read("/proc/device-tree/model").strip("\x00\n ") or "Linux server"
+        demo_health = {"available": True, "model": "WDC WD10SPZX (demo)", "passed": True, "verdict": "healthy",
+                       "temp_c": 38, "power_on_hours": 5120, "bad_sectors": 0}
+        self.health = Background((lambda: demo_health) if DEMO else smart, 1800, {"available": False, "reason": "Checking…"})
+        self.services = Cached(services, 5)
+        self.updates = Updater()
 
     def rates(self):
         with self.mu:
@@ -295,8 +550,11 @@ class Stats:
         return round(max(0.0, min(cpu, 100.0)), 1), net
 
     def snapshot(self):
-        if DEMO:
-            return demo_snapshot(self)
+        base = demo_snapshot(self) if DEMO else self.live()
+        base.update(health=self.health(), services=self.services(), updates=self.updates.status())
+        return base
+
+    def live(self):
         cpu, net = self.rates()
         temp = read("/sys/class/thermal/thermal_zone0/temp").strip()
         return {
@@ -357,10 +615,11 @@ def safe_filename(name):
     return base[:150] or "file"
 
 
-def target_path(name, mtime, size, root=None):
-    """Month folder for the file. Returns (path, already_backed_up)."""
-    when = datetime.fromtimestamp(mtime) if mtime else datetime.now()
-    folder = (root or BACKUP_DIR) / when.strftime("%Y") / when.strftime("%m")
+def target_path(name, mtime, size, root=None, folder=None):
+    """Month folder for the file (or `folder` when given). Returns (path, already_saved)."""
+    if folder is None:
+        when = datetime.fromtimestamp(mtime) if mtime else datetime.now()
+        folder = (root or BACKUP_DIR) / when.strftime("%Y") / when.strftime("%m")
     stem, dot, ext = name.rpartition(".")
     if not dot:
         stem, ext = name, ""
@@ -379,8 +638,9 @@ ACTIONS = {
     "share_off": ["sudo", "-n", "systemctl", "stop", "smbd"],
     "reboot": ["sudo", "-n", "systemctl", "reboot"],
     "shutdown": ["sudo", "-n", "systemctl", "poweroff"],
+    **{f"restart_{u}": ["sudo", "-n", "systemctl", "restart", u] for u in SERVICES},
 }
-DELAYED = {"reboot", "shutdown"}  # answer the browser first, then go down
+DELAYED = {"reboot", "shutdown", "restart_pi-dashboard"}  # answer the browser first, then go down
 
 # ---------------------------------------------------------------- http
 
@@ -390,6 +650,11 @@ class App:
         load_secret()
         self.limiter = LoginLimiter()
         self.stats = Stats()
+        self.history = History(HISTORY_FILE)
+        if DEMO:
+            self.history.points = demo_history()
+        else:
+            threading.Thread(target=history_loop, args=(self.history,), daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -450,17 +715,68 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store")  # phones always get the newest page after an update
             self.end_headers()
             self.wfile.write(data)
-        elif path == "/api/stats":
-            if not self.authed():
-                return self.send_json({"error": "login"}, 401)
-            self.send_json(self.app.stats.snapshot())
         elif path == "/api/session":
             self.send_json({"authed": self.authed(), "has_password": PASS_FILE.exists()})
+        elif not path.startswith("/api/"):
+            self.send_error(404)
+        elif not self.authed():
+            self.send_json({"error": "login"}, 401)
+        elif path == "/api/stats":
+            self.send_json(self.app.stats.snapshot())
+        elif path == "/api/history":
+            self.send_json(self.app.history.get())
+        elif path == "/api/updates":
+            u = self.app.stats.updates
+            self.send_json({**u.status(), "log": list(u.log)[-60:]})
+        elif path in ("/api/files", "/api/download"):
+            q = parse_qs(urlparse(self.path).query)
+            rel = q.get("path", [""])[0]
+            if not DEMO and not os.path.ismount(DISK):
+                return self.send_json({"error": "Hard disk is not mounted"}, 503)
+            try:
+                if path == "/api/files":
+                    return self.send_json(list_dir(rel))
+                f = safe_path(rel)
+                if not f.is_file():
+                    return self.send_json({"error": "not a file"}, 404)
+                self.send_file(f, q.get("inline", ["0"])[0] == "1")
+            except (ValueError, OSError) as e:
+                self.send_json({"error": str(e)}, 400)
         else:
             self.send_error(404)
+
+    def send_file(self, f, inline):
+        size = f.stat().st_size
+        rng = parse_range(self.headers.get("Range"), size)
+        if rng == "bad":
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.end_headers()
+            return
+        start, end = rng or (0, size - 1)
+        self.send_response(206 if rng else 200)
+        self.send_header("Content-Type", mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+        self.send_header("Content-Length", str(max(0, end - start + 1)))
+        self.send_header("Accept-Ranges", "bytes")  # lets iPhone Safari play and seek videos
+        if rng:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Disposition", f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(f.name)}")
+        self.end_headers()
+        left = end - start + 1
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(start)
+                while left > 0:
+                    buf = fh.read(min(CHUNK, left))
+                    if not buf:
+                        break
+                    self.wfile.write(buf)
+                    left -= len(buf)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # viewer closed or skipped ahead in the video
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -477,6 +793,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.action()
         if path == "/api/upload":
             return self.upload()
+        if path == "/api/fs":
+            b = self.read_json() or {}
+            try:
+                return self.send_json({"ok": True, "path": fs_op(b.get("op"), b.get("path", ""), str(b.get("name", "")))})
+            except (ValueError, OSError) as e:
+                return self.send_json({"error": str(e)}, 400)
+        if path == "/api/update":
+            started = self.app.stats.updates.start()
+            return self.send_json({"ok": started, "error": None if started else "An update is already running"})
         self.send_error(404)
 
     def login(self):
@@ -512,7 +837,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"ok": True, "action": name, "share_on": service_active("smbd")})
 
     def upload(self):
-        q = parse_qs(urlparse(self.path).query)
+        q = parse_qs(urlparse(self.path).query, keep_blank_values=True)  # dir="" means the disk root
         size = self.body_size()
         if size < 0:
             return self.send_json({"error": "missing size"}, 411)
@@ -528,7 +853,12 @@ class Handler(BaseHTTPRequestHandler):
             mtime = int(q.get("mtime", ["0"])[0]) / 1000
         except ValueError:
             mtime = 0
-        dest, exists = target_path(name, mtime, size)
+        try:  # "dir" = upload into a folder chosen in the file browser
+            folder = safe_path(q["dir"][0]) if "dir" in q else None
+        except ValueError as e:
+            self.drain(size)
+            return self.send_json({"error": str(e)}, 400)
+        dest, exists = target_path(name, mtime, size, folder=folder)
         if exists:
             self.drain(size)
             return self.send_json({"ok": True, "skipped": True, "name": dest.name})

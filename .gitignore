@@ -1,5 +1,6 @@
 password.hash
 secret.key
+history.json
 __pycache__/
 *.pyc
 demo-data/

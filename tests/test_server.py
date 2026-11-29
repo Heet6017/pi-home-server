@@ -58,6 +58,55 @@ class Upload(unittest.TestCase):
             self.assertEqual(p2.name, "a (1).jpg")
 
 
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = server.DISK
+        server.DISK = self.tmp.name
+        (Path(self.tmp.name) / "a").mkdir()
+        (Path(self.tmp.name) / "a" / "x.jpg").write_bytes(b"12345")
+
+    def tearDown(self):
+        server.DISK = self.old
+        self.tmp.cleanup()
+
+    def test_safe_path_blocks_escape(self):
+        self.assertEqual(server.safe_path("a/x.jpg").name, "x.jpg")
+        for bad in ("../etc", "a/../../etc", "/../../x"):
+            with self.assertRaises(ValueError):
+                server.safe_path(bad)
+
+    def test_list_and_ops(self):
+        self.assertEqual([i["name"] for i in server.list_dir("")["items"]], ["a"])
+        self.assertEqual(server.fs_op("rename", "a/x.jpg", "y.jpg"), "a/y.jpg")
+        server.fs_op("mkdir", "a", "new")
+        trashed = server.fs_op("trash", "a/y.jpg")
+        self.assertTrue(trashed.startswith(server.TRASH + "/"))
+        self.assertEqual([i["name"] for i in server.list_dir("a")["items"]], ["new"])
+        self.assertNotIn(server.TRASH, [i["name"] for i in server.list_dir("")["items"]])  # trash stays hidden
+        with self.assertRaises(ValueError):
+            server.fs_op("trash", "")  # never the whole disk
+
+    def test_parse_range(self):
+        self.assertIsNone(server.parse_range(None, 100))
+        self.assertEqual(server.parse_range("bytes=0-", 100), (0, 99))
+        self.assertEqual(server.parse_range("bytes=10-19", 100), (10, 19))
+        self.assertEqual(server.parse_range("bytes=-10", 100), (90, 99))
+        self.assertEqual(server.parse_range("bytes=50-500", 100), (50, 99))
+        self.assertEqual(server.parse_range("bytes=200-", 100), "bad")
+
+
+class Health(unittest.TestCase):
+    def test_parse_smart(self):
+        j = {"smart_status": {"passed": True}, "model_name": "WD", "temperature": {"current": 35},
+             "power_on_time": {"hours": 100}, "ata_smart_attributes": {"table": [{"id": 5, "raw": {"value": 0}}]}}
+        self.assertEqual(server.parse_smart(j)["verdict"], "healthy")
+        j["ata_smart_attributes"]["table"][0]["raw"]["value"] = 8
+        self.assertEqual(server.parse_smart(j)["verdict"], "warning")
+        j["smart_status"]["passed"] = False
+        self.assertEqual(server.parse_smart(j)["verdict"], "failing")
+
+
 class Throttle(unittest.TestCase):
     def test_decode(self):
         self.assertEqual(server.decode_throttled("throttled=0x0"), {"now": [], "since_boot": []})

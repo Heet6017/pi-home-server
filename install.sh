@@ -19,11 +19,21 @@ sudo cp "$SRC/server.py" "$DEST/"
 sudo cp "$SRC"/web/* "$DEST/web/"
 sudo chown -R "$APP_USER:$APP_USER" "$DEST"
 
-echo "==> Allowing the dashboard to switch the file share and restart/shut down (nothing else)"
+echo "==> Installing the disk health tool"
+sudo apt-get install -y smartmontools >/dev/null
+
+echo "==> Keeping your config files when the dashboard installs updates (no questions asked)"
+echo 'Dpkg::Options { "--force-confdef"; "--force-confold"; };' | sudo tee /etc/apt/apt.conf.d/90pi-dashboard >/dev/null
+
+echo "==> Allowing the dashboard to run only these commands as root"
 SUDOERS=/etc/sudoers.d/pi-dashboard
 TMP="$(mktemp)"
 cat > "$TMP" <<EOF
-$APP_USER ALL=(root) NOPASSWD: /usr/bin/systemctl start smbd, /usr/bin/systemctl stop smbd, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff
+Cmnd_Alias PIDASH_POWER = /usr/bin/systemctl start smbd, /usr/bin/systemctl stop smbd, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff
+Cmnd_Alias PIDASH_SVC = /usr/bin/systemctl restart smbd, /usr/bin/systemctl restart tailscaled, /usr/bin/systemctl restart ssh, /usr/bin/systemctl restart pi-dashboard
+Cmnd_Alias PIDASH_DISK = /usr/sbin/smartctl -j -H -A -d sat /dev/sd[a-z], /usr/sbin/smartctl -j -H -A /dev/sd[a-z]
+Cmnd_Alias PIDASH_APT = /usr/bin/apt-get update, /usr/bin/apt-get -y upgrade
+$APP_USER ALL=(root) NOPASSWD: PIDASH_POWER, PIDASH_SVC, PIDASH_DISK, PIDASH_APT
 EOF
 sudo visudo -cf "$TMP" >/dev/null   # refuse a broken sudoers file
 sudo install -m 0440 -o root -g root "$TMP" "$SUDOERS"

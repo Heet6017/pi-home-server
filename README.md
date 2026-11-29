@@ -8,7 +8,9 @@ One Python file, no dependencies, works on phone, tablet and desktop.
 - **Overview**: health orb, temperature gauge, hard-disk space, CPU, memory, SD card, live network speed, power-supply warnings.
 - **Network**: Ethernet, Wi-Fi and Tailscale addresses with one-tap copy of the share path (`\\IP\hdd`, `smb://IP`), Wi-Fi signal, your Tailscale devices.
 - **Backup**: upload iPhone photos and videos from Safari to `/mnt/hdd/iPhone Backup/<year>/<month>/`. Files already saved are skipped. Partial uploads never leave half files.
-- **Power**: switch the file server (Samba) ON/OFF, and press-and-hold to restart or shut down the Pi.
+- **Files**: browse the hard disk, open photos and videos (with seeking), download, upload into any folder, new folder, rename, delete. Delete moves items to a hidden `.dashboard-trash` folder on the disk.
+- **Health and history**: hard-disk health (SMART: verdict, bad sectors, hours, temperature) and 24-hour graphs of temperature, CPU and disk use.
+- **System**: switch the file server (Samba) ON/OFF, restart Samba, Tailscale, SSH or the dashboard, install software updates with a live log, and press-and-hold to restart or shut down the Pi.
 - Password login, 30-day session, 5 wrong tries lock that device out for a minute.
 
 ## Install on the Pi
@@ -19,9 +21,10 @@ cd pi-server-dashboard
 bash install.sh
 ```
 
-The script copies the app to `/opt/pi-dashboard`, asks for a dashboard password, and starts a systemd service on port **8080**.
-It also adds one sudoers rule that lets the dashboard run only these four commands:
-`systemctl start smbd`, `systemctl stop smbd`, `systemctl reboot`, `systemctl poweroff`.
+The script copies the app to `/opt/pi-dashboard`, installs `smartmontools`, asks for a dashboard password, and starts a systemd service on port **8080**.
+It adds one sudoers file that lets the dashboard run only these exact commands as root:
+start/stop `smbd`, reboot, poweroff, restart `smbd`/`tailscaled`/`ssh`/`pi-dashboard`, `smartctl -j -H -A [-d sat] /dev/sdX`, `apt-get update` and `apt-get -y upgrade`.
+It also adds `/etc/apt/apt.conf.d/90pi-dashboard` so updates keep your existing config files instead of stopping to ask.
 
 Open `http://<pi-ip>:8080` at home, or `http://<tailscale-ip>:8080` from anywhere with Tailscale on.
 On iPhone: Safari → Share → **Add to Home Screen** for an app icon.
