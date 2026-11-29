@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070A12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pi Server">
+<title>Pi Server</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+:root{
+  --bg:#070A12; --surface:rgba(255,255,255,.045); --surface-2:rgba(255,255,255,.08);
+  --line:rgba(255,255,255,.09); --text:#E9EDF7; --muted:#8C95AB; --dim:#5B6378;
+  --teal:#2EE6C5; --blue:#6E8BFF; --violet:#B57CFF; --amber:#FFB547; --red:#FF5470; --green:#3DDC97;
+  --radius:22px; --hit:52px;
+  /* timing: snappy for feedback, slower for big moves */
+  --snap:140ms; --move:420ms;
+  --ease-out:cubic-bezier(.16,1,.3,1);       /* slow out */
+  --ease-in-out:cubic-bezier(.65,0,.35,1);   /* slow in, slow out */
+  --spring:cubic-bezier(.34,1.56,.64,1);     /* overshoot = follow-through */
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100dvh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
+  background:radial-gradient(40% 35% at 15% 10%,rgba(110,139,255,.18),transparent 70%),
+             radial-gradient(35% 30% at 90% 20%,rgba(181,124,255,.14),transparent 70%),
+             radial-gradient(40% 40% at 50% 110%,rgba(46,230,197,.10),transparent 70%);
+  animation:drift 24s var(--ease-in-out) infinite alternate}
+@keyframes drift{to{transform:translate3d(3%,-2%,0) scale(1.05)}}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.muted{color:var(--muted)}
+h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
+
+/* ---------- layout */
+.app{display:grid;grid-template-columns:1fr;min-height:100dvh}
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;
+  padding:calc(env(safe-area-inset-top,0px) + 12px) 18px 12px;background:linear-gradient(var(--bg) 60%,transparent)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand img{width:38px;height:38px;border-radius:11px;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+.brand h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand small{display:block;color:var(--muted);font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 currentColor;color:var(--green)}
+.dot.live{animation:beat 2.4s var(--ease-out) infinite}
+.dot.warn{background:var(--amber);color:var(--amber)} .dot.bad{background:var(--red);color:var(--red)} .dot.off{background:var(--dim);color:var(--dim);animation:none}
+@keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 60%,transparent)}70%,100%{box-shadow:0 0 0 9px transparent}}
+.spacer{flex:1}
+.icon-btn{min-width:var(--hit);min-height:var(--hit);display:grid;place-items:center;border-radius:16px;color:var(--muted);transition:transform var(--snap) var(--ease-out),background var(--snap)}
+.icon-btn:hover{background:var(--surface);color:var(--text)}
+.icon-btn:active{transform:scale(.9)}
+main{padding:4px 16px calc(110px + var(--safe-b));max-width:1240px;width:100%;margin:0 auto}
+
+/* bottom tab bar on phones (thumb zone), side rail on big screens */
+nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));transform:translateX(-50%);
+  display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;width:min(460px,calc(100% - 24px));
+  background:rgba(16,20,34,.78);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
+  border:1px solid var(--line);border-radius:26px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.tab{position:relative;z-index:1;min-height:58px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  color:var(--muted);font-size:11.5px;font-weight:600;transition:color var(--snap),transform var(--snap) var(--ease-out)}
+.tab svg{width:24px;height:24px;transition:transform var(--move) var(--spring)}
+.tab:active{transform:scale(.92)}
+.tab[aria-selected=true]{color:var(--text)}
+.tab[aria-selected=true] svg{transform:translateY(-2px) scale(1.12)}
+.tab-pill{position:absolute;z-index:0;top:6px;bottom:6px;left:6px;border-radius:20px;background:linear-gradient(135deg,rgba(110,139,255,.28),rgba(181,124,255,.22));
+  border:1px solid rgba(255,255,255,.1);transition:transform 520ms var(--spring),width 520ms var(--spring)}
+@media (min-width:900px){
+  .app{grid-template-columns:96px 1fr}
+  nav.tabs{position:sticky;top:0;left:auto;bottom:auto;transform:none;height:100dvh;width:96px;grid-template-columns:1fr;grid-auto-rows:84px;align-content:center;
+    border-radius:0;border-width:0 1px 0 0;background:rgba(10,13,24,.6);box-shadow:none;padding:10px}
+  .tab{min-height:72px;font-size:12px}
+  .tab-pill{left:10px;right:10px;top:0;bottom:auto;height:72px}
+  main{padding:8px 32px 48px}
+  .content{grid-column:2}
+}
+
+/* ---------- views: pose-to-pose entrance, staggered */
+.view{display:none}
+.view.active{display:block}
+.view.active .card,.view.active .section-title{animation:poseIn 620ms var(--ease-out) both;animation-delay:calc(var(--i,0) * 55ms)}
+@keyframes poseIn{0%{opacity:0;transform:translateY(18px) scale(.97)}60%{opacity:1;transform:translateY(-3px) scale(1.005)}100%{opacity:1;transform:none}}
+.section-title{display:flex;align-items:baseline;gap:10px;margin:18px 4px 12px}
+.section-title h2{font-size:22px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 30px rgba(0,0,0,.25);transition:transform var(--move) var(--ease-out),border-color var(--snap)}
+.card h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
+.big{font-size:clamp(30px,6vw,40px);font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+.big small{font-size:.45em;color:var(--muted);font-weight:600;margin-left:4px}
+.row{display:flex;align-items:center;gap:12px}
+.between{justify-content:space-between}
+.span-2{grid-column:1/-1}
+@media (min-width:900px){.span-2{grid-column:span 2}}
+.skeleton{color:transparent!important;background:linear-gradient(90deg,var(--surface) 25%,var(--surface-2) 50%,var(--surface) 75%);background-size:200% 100%;border-radius:8px;animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{to{background-position:-200% 0}}
+
+/* ---------- hero orb: solid drawing in 3d */
+.hero{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;padding:22px}
+.orb{--c1:#7FF5DF;--c2:#2EE6C5;--c3:#0E6B5C;width:96px;height:96px;border-radius:50%;position:relative;
+  background:radial-gradient(circle at 34% 28%,#fff 0 6%,var(--c1) 14%,var(--c2) 42%,var(--c3) 78%,#03140f 100%);
+  box-shadow:0 18px 40px -8px color-mix(in srgb,var(--c2) 55%,transparent),inset -10px -14px 24px rgba(0,0,0,.45),inset 6px 8px 18px rgba(255,255,255,.18);
+  animation:breathe 4s var(--ease-in-out) infinite}
+.orb::after{content:"";position:absolute;left:12%;right:12%;bottom:-18px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);filter:blur(2px)}
+.orb.warn{--c1:#FFE0A6;--c2:#FFB547;--c3:#7A4A00}
+.orb.bad{--c1:#FFB3C0;--c2:#FF5470;--c3:#6E0F22}
+.orb.off{--c1:#9AA3B8;--c2:#4A5268;--c3:#1A1E2A;animation:none}
+@keyframes breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.02)}}
+.hero h2{font-size:clamp(22px,4vw,28px)}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+/* ---------- gauge */
+.gauge{width:100%;max-width:260px;display:block;margin:6px auto 0}
+.gauge .needle{transform-origin:130px 130px;transition:transform 1100ms var(--spring)}
+.fan{width:22px;height:22px;color:var(--teal);animation:spin var(--fan,3s) linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ring-wrap{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+.ring{width:118px;height:118px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:12;stroke-linecap:round}
+.ring .val{transition:stroke-dashoffset 1200ms var(--ease-in-out),stroke var(--move)}
+.bar{height:10px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,var(--teal),var(--blue));transition:width 900ms var(--ease-in-out)}
+.spark{width:100%;height:54px;margin-top:8px;overflow:visible}
+.spark path{fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:6px}
+.legend b{color:var(--text);font-variant-numeric:tabular-nums}
+.alert{display:none;margin-top:14px;padding:14px 16px;border-radius:16px;background:rgba(255,84,112,.12);border:1px solid rgba(255,84,112,.35);color:#FFC2CC}
+.alert.show{display:block;animation:shake 520ms var(--ease-out)}
+@keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px)}40%,60%{transform:translateX(8px)}}
+
+/* ---------- network */
+.net-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.net-ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--surface-2)}
+.net-ico svg{width:24px;height:24px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:14px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.copy{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:var(--hit);margin-top:12px;padding:10px 14px;
+  border-radius:14px;background:var(--surface-2);border:1px solid var(--line);text-align:left;transition:transform var(--snap) var(--ease-out),background var(--snap)}
+.copy:active{transform:scale(.97,.94)}
+.copy .lbl{font-size:12px;color:var(--muted);display:block}
+.copy .val{font-size:15px}
+.copy .ok{opacity:0;transform:scale(.4);transition:all var(--move) var(--spring);color:var(--green)}
+.copy.done .ok{opacity:1;transform:scale(1)}
+.signal{display:inline-flex;align-items:flex-end;gap:3px;height:16px}
+.signal i{width:4px;border-radius:2px;background:var(--dim);transition:background var(--move)}
+.signal i:nth-child(1){height:25%}.signal i:nth-child(2){height:50%}.signal i:nth-child(3){height:75%}.signal i:nth-child(4){height:100%}
+.signal i.on{background:var(--teal)}
+.peers{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.peers li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--surface-2);font-size:14px}
+.peers li .mono{margin-left:auto;color:var(--muted);font-size:13px}
+
+/* ---------- backup */
+.drop{display:grid;place-items:center;text-align:center;gap:12px;padding:34px 18px;border-radius:var(--radius);border:2px dashed rgba(110,139,255,.4);
+  background:radial-gradient(60% 80% at 50% 0%,rgba(110,139,255,.12),transparent);transition:border-color var(--snap),transform var(--move) var(--spring)}
+.drop.over{border-color:var(--teal);transform:scale(1.015)}
+.cta{position:relative;min-height:64px;padding:0 30px;border-radius:20px;font-weight:700;font-size:17px;color:#071018;
+  background:linear-gradient(135deg,var(--teal),var(--blue));box-shadow:0 10px 24px -8px rgba(0,0,0,.6);transition:transform var(--snap) var(--ease-out),box-shadow var(--snap)}
+.cta::before{content:"";position:absolute;inset:-10px}/* bigger hit area */
+.cta:hover{transform:translateY(-2px)}
+.cta:active{transform:scale(.95,.9)}
+.cta[disabled]{filter:grayscale(.6) brightness(.7);pointer-events:none}
+.folder{width:64px;height:64px;color:var(--blue)}
+.folder.bump{animation:squash 460ms var(--spring)}
+@keyframes squash{0%{transform:scale(1)}30%{transform:scale(1.25,.78)}60%{transform:scale(.9,1.12)}100%{transform:scale(1)}}
+.queue{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.queue li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 14px;border-radius:14px;background:var(--surface-2);font-size:14px;animation:poseIn 420ms var(--ease-out) both}
+.queue .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.queue .st{color:var(--muted);font-variant-numeric:tabular-nums}
+.queue .bar{grid-column:1/-1;margin-top:4px;height:6px}
+.queue li.ok .st{color:var(--green)} .queue li.err .st{color:var(--red)} .queue li.skip .st{color:var(--amber)}
+.fly{position:fixed;z-index:60;pointer-events:none;padding:6px 10px;border-radius:10px;background:var(--teal);color:#071018;font-size:12px;font-weight:700;
+  offset-rotate:0deg;animation:arcFly 760ms var(--ease-in-out) forwards}
+@keyframes arcFly{from{offset-distance:0%;opacity:1;transform:scale(1)}85%{opacity:1}to{offset-distance:100%;opacity:0;transform:scale(.3)}}
+.recent{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
+.recent li{display:flex;gap:10px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.recent li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip{font-size:13px;color:var(--muted);margin-top:12px}
+
+/* ---------- power */
+.power-card{display:grid;gap:18px;justify-items:center;text-align:center;padding:28px 18px}
+.mega{position:relative;width:200px;height:96px;border-radius:99px;background:#121726;border:1px solid var(--line);
+  box-shadow:inset 0 6px 18px rgba(0,0,0,.6);transition:background 600ms var(--ease-in-out)}
+.mega::before{content:"";position:absolute;inset:-14px}/* bigger hit area */
+.mega[aria-checked=true]{background:linear-gradient(135deg,rgba(46,230,197,.35),rgba(110,139,255,.3))}
+.mega .knob{position:absolute;top:8px;left:8px;width:80px;height:80px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff,#cfd6e6 45%,#8790a6 100%);box-shadow:0 10px 24px rgba(0,0,0,.5),inset -4px -6px 10px rgba(0,0,0,.2);
+  display:grid;place-items:center;color:#2a3042;transition:transform 560ms var(--spring)}
+.mega[aria-checked=true] .knob{transform:translateX(104px);color:#0b7a66}
+.mega .knob svg{width:34px;height:34px}
+.mega.windup .knob{transition:transform 160ms var(--ease-out);transform:translateX(-6px) scale(.86,1.1)}
+.mega[aria-checked=true].windup .knob{transform:translateX(110px) scale(.86,1.1)}
+.mega.busy{pointer-events:none;opacity:.8}
+.state-word{font-size:clamp(28px,7vw,44px);font-weight:800;letter-spacing:.02em}
+.state-word.on{color:var(--teal)}
+.state-word.off{color:var(--muted)}
+.hold-row{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.hold{position:relative;min-height:84px;padding:14px 18px;border-radius:20px;display:flex;align-items:center;gap:14px;text-align:left;
+  background:var(--surface);border:1px solid var(--line);transition:transform 220ms var(--ease-out);user-select:none;-webkit-user-select:none;touch-action:none}
+.hold svg.prog{width:52px;height:52px;flex:none;transform:rotate(-90deg)}
+.hold svg.prog circle{fill:none;stroke-width:5}
+.hold .ttl{font-weight:700;font-size:17px;display:block}
+.hold .sub{font-size:13px;color:var(--muted)}
+.hold.holding{transform:scale(.96)}
+.hold.near{animation:jitter 90ms linear infinite}
+@keyframes jitter{50%{transform:scale(.96) translateX(1.5px)}}
+.hold.danger .bar-c{stroke:var(--red)} .hold.warn .bar-c{stroke:var(--amber)}
+.hold .ico{position:absolute;left:31px;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)}
+.note{font-size:13px;color:var(--muted);max-width:520px}
+
+/* ---------- stage: dims everything to focus on one moment */
+.stage{position:fixed;inset:0;z-index:80;display:grid;place-items:center;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 45%,rgba(7,10,18,.55),rgba(3,4,8,.94));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity 380ms var(--ease-in-out)}
+.stage.show{opacity:1;pointer-events:auto}
+.stage .core{position:relative;width:180px;height:180px;display:grid;place-items:center}
+.stage .orb{width:140px;height:140px;animation:none}
+.stage .wave{position:absolute;inset:0;border-radius:50%;border:3px solid var(--teal);opacity:0}
+.stage .caption{position:absolute;top:calc(50% + 130px);left:0;right:0;text-align:center;font-size:clamp(22px,5vw,32px);font-weight:800;letter-spacing:.04em}
+.stage .caption small{display:block;font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:6px}
+.stage .p{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--teal);opacity:0}
+.stage.ignite .orb{animation:ignite 1100ms var(--spring) both}
+.stage.ignite .wave{animation:waveOut 1100ms var(--ease-out) 260ms both}
+.stage.ignite .wave+.wave{animation-delay:440ms}
+.stage.ignite .p{animation:burst 1000ms var(--ease-out) 300ms both}
+.stage.douse .orb{animation:douse 1200ms var(--ease-in-out) both}
+.stage.douse .wave{border-color:var(--muted);animation:waveIn 900ms var(--ease-in-out) 200ms both}
+@keyframes ignite{0%{transform:scale(.05);filter:brightness(3)}35%{transform:scale(1.25,.8)}55%{transform:scale(.9,1.12)}75%{transform:scale(1.04,.97)}100%{transform:scale(1);filter:none}}
+@keyframes douse{0%{transform:scale(1)}20%{transform:scale(1.12,.9)}100%{transform:scale(.6);filter:grayscale(1) brightness(.5)}}
+@keyframes waveOut{from{opacity:.9;transform:scale(.6)}to{opacity:0;transform:scale(2.6)}}
+@keyframes waveIn{from{opacity:0;transform:scale(2.4)}60%{opacity:.6}to{opacity:0;transform:scale(.5)}}
+@keyframes burst{0%{opacity:1;transform:rotate(var(--a)) translateX(30px) scale(1)}100%{opacity:0;transform:rotate(calc(var(--a) + 70deg)) translateX(170px) scale(.3)}}
+.stage .orbit{position:absolute;inset:-26px;border-radius:50%;border:2px solid transparent;border-top-color:var(--violet);border-right-color:var(--blue);animation:spin 1s linear infinite}
+
+/* ---------- shutdown: old TV switching off */
+body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:50% 50%}
+@keyframes crt{0%{transform:none;filter:none}40%{transform:scale(1,.006);filter:brightness(4)}75%{transform:scale(.2,.006);filter:brightness(6)}100%{transform:scale(0,0);filter:brightness(0)}}
+.blackout{position:fixed;inset:0;z-index:90;background:#000;display:none;place-items:center;text-align:center;padding:24px}
+.blackout.show{display:grid;animation:fadeIn 1s var(--ease-out) .6s both}
+@keyframes fadeIn{from{opacity:0}}
+
+/* ---------- login */
+.login{min-height:100dvh;display:grid;place-items:center;padding:24px}
+.login form{width:min(380px,100%);display:grid;gap:14px;padding:30px 24px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:28px;backdrop-filter:blur(20px)}
+.login img{width:84px;height:84px;margin:0 auto;border-radius:22px;box-shadow:0 14px 30px rgba(0,0,0,.5);animation:breathe 4s var(--ease-in-out) infinite}
+.login input{min-height:56px;padding:0 18px;border-radius:16px;border:1px solid var(--line);background:rgba(0,0,0,.3);font-size:17px;outline:none;transition:border-color var(--snap),box-shadow var(--snap)}
+.login input:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(110,139,255,.2)}
+.login form.wrong{animation:shake 520ms var(--ease-out)}
+.login form.wrong input{border-color:var(--red)}
+.err{min-height:20px;color:var(--red);font-size:14px}
+.hidden{display:none!important}
+
+/* ---------- toast, confetti */
+.toast{position:fixed;z-index:95;left:50%;bottom:calc(100px + var(--safe-b));transform:translate(-50%,30px);opacity:0;padding:12px 18px;border-radius:16px;
+  background:#1A2036;border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:15px;transition:all var(--move) var(--spring);pointer-events:none;max-width:calc(100% - 32px)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (min-width:900px){.toast{bottom:32px}}
+.confetti{position:fixed;z-index:85;top:-10px;width:9px;height:14px;border-radius:2px;pointer-events:none;animation:fall var(--d,1.6s) var(--ease-in-out) forwards}
+@keyframes fall{to{transform:translate(var(--x),105vh) rotate(var(--r))}}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<section class="login hidden" id="login">
+  <form id="loginForm" autocomplete="on">
+    <img src="/icon.svg" alt="">
+    <div><h1 style="font-size:24px">Pi Server</h1><p class="muted" style="margin:4px 0 0">Enter your dashboard password</p></div>
+    <input id="pw" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+    <button class="cta" type="submit">Unlock</button>
+    <div class="err" id="loginErr" role="alert"></div>
+  </form>
+</section>
+
+<!-- ================= APP ================= -->
+<div class="app hidden" id="app">
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <span class="tab-pill" id="pill"></span>
+    <button class="tab" role="tab" data-view="overview" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Overview</button>
+    <button class="tab" role="tab" data-view="network" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M1.5 9a15 15 0 0 1 21 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></svg>Network</button>
+    <button class="tab" role="tab" data-view="backup" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="8.5" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>Backup</button>
+    <button class="tab" role="tab" data-view="power" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>Power</button>
+  </nav>
+
+  <div class="content">
+    <header class="top">
+      <div class="brand"><img src="/icon.svg" alt=""><div><h1 id="host">Pi Server</h1><small id="model">Connecting…</small></div></div>
+      <span class="spacer"></span>
+      <span class="chip" id="liveChip"><span class="dot live" id="liveDot"></span><span id="liveText">Live</span></span>
+      <button class="icon-btn" id="logout" aria-label="Log out" title="Log out">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+      </button>
+    </header>
+
+    <main>
+      <!-- ---------------- OVERVIEW ---------------- -->
+      <section class="view active" id="view-overview" role="tabpanel">
+        <div class="grid">
+          <div class="card hero span-2" style="--i:0">
+            <div class="orb" id="orb"></div>
+            <div>
+              <h2 id="healthTitle" class="skeleton">Checking server</h2>
+              <p class="muted" id="healthSub" style="margin:4px 0 0">Reading sensors…</p>
+              <div class="badges">
+                <span class="chip"><span class="dot" id="shareDot"></span><span id="shareChip">File share</span></span>
+                <span class="chip"><span class="dot" id="tsDot"></span><span id="tsChip">Tailscale</span></span>
+                <span class="chip">⏱ <span id="uptime">–</span></span>
+              </div>
+              <div class="alert" id="alert"></div>
+            </div>
+          </div>
+
+          <div class="card" style="--i:1">
+            <div class="row between"><h3>Temperature</h3><svg class="fan" id="fan" viewBox="0 0 24 24" fill="currentColor"><path d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm.9-1.9c.3-2.4 1.3-6.1 4.1-6.1 2.4 0 2.5 2.9.6 4.6-1.1 1-2.8 1.5-4.7 1.5Zm2 2.8c2.4.3 6.1 1.3 6.1 4.1 0 2.4-2.9 2.5-4.6.6-1-1.1-1.5-2.8-1.5-4.7Zm-2.8 2c-.3 2.4-1.3 6.1-4.1 6.1-2.4 0-2.5-2.9-.6-4.6 1.1-1 2.8-1.5 4.7-1.5Zm-2-2.8C7.7 10.8 4 9.8 4 7c0-2.4 2.9-2.5 4.6-.6 1 1.1 1.5 2.8 1.5 4.7Z"/></svg></div>
+            <svg class="gauge" viewBox="0 0 260 170" aria-hidden="true">
+              <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#2EE6C5"/><stop offset=".55" stop-color="#FFB547"/><stop offset="1" stop-color="#FF5470"/></linearGradient></defs>
+              <path d="M30 130a100 100 0 0 1 200 0" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="16" stroke-linecap="round"/>
+              <path d="M30 130a100 100 0 0 1 200 0" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round" opacity=".9"/>
+              <g class="needle" id="needle" style="transform:rotate(-90deg)"><path d="M130 130 L130 44" stroke="#E9EDF7" stroke-width="5" stroke-linecap="round"/><circle cx="130" cy="130" r="11" fill="#E9EDF7"/><circle cx="130" cy="130" r="4" fill="#070A12"/></g>
+              <text x="30" y="160" fill="#5B6378" font-size="12" text-anchor="middle">20°</text><text x="230" y="160" fill="#5B6378" font-size="12" text-anchor="middle">90°</text>
+            </svg>
+            <div class="big" style="text-align:center;margin-top:-8px"><span id="temp">–</span><small>°C</small></div>
+            <p class="muted" style="text-align:center;margin:2px 0 0;font-size:14px" id="tempNote">&nbsp;</p>
+          </div>
+
+          <div class="card" style="--i:2">
+            <h3>Hard disk · 1 TB</h3>
+            <div class="ring-wrap" style="margin-top:12px">
+              <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" stroke="rgba(255,255,255,.08)"/><circle class="val" id="diskRing" cx="60" cy="60" r="50" stroke="var(--blue)" stroke-dasharray="314.16" stroke-dashoffset="314.16"/></svg>
+              <div>
+                <div class="big"><span id="diskFree">–</span><small>free</small></div>
+                <div class="muted" id="diskUsed" style="font-size:14px">&nbsp;</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="--i:3">
+            <div class="row between"><h3>Processor</h3><span class="muted mono" id="load" style="font-size:13px"></span></div>
+            <div class="big" style="margin-top:8px"><span id="cpu">–</span><small>%</small></div>
+            <svg class="spark" id="cpuSpark" viewBox="0 0 300 54" preserveAspectRatio="none"><path stroke="var(--violet)"/></svg>
+          </div>
+
+          <div class="card" style="--i:4">
+            <h3>Memory</h3>
+            <div class="big" style="margin-top:8px"><span id="mem">–</span><small id="memTotal"></small></div>
+            <div class="bar"><i id="memBar"></i></div>
+            <h3 style="margin-top:20px">SD card (system)</h3>
+            <div class="row between" style="font-size:14px;margin-top:6px"><span id="sdFree">–</span><span class="muted" id="sdPct"></span></div>
+            <div class="bar"><i id="sdBar"></i></div>
+          </div>
+
+          <div class="card" style="--i:5">
+            <h3>Live network</h3>
+            <div class="legend"><span>↓ <b id="rx">–</b></span><span>↑ <b id="tx">–</b></span></div>
+            <svg class="spark" id="netSpark" viewBox="0 0 300 54" preserveAspectRatio="none"><path stroke="var(--teal)"/><path stroke="var(--violet)" opacity=".8"/></svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- NETWORK ---------------- -->
+      <section class="view" id="view-network" role="tabpanel">
+        <div class="section-title"><h2>Ways to reach your server</h2></div>
+        <div class="grid">
+          <div class="card" style="--i:1">
+            <div class="net-head"><div class="net-ico" style="color:var(--teal)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 18v-3M12 18v-3M16 18v-3M9 6V3h6v3"/></svg></div>
+              <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Ethernet</h3><span class="muted" style="font-size:13px" id="ethState">–</span></div>
+              <span class="spacer"></span><span class="dot" id="ethDot"></span></div>
+            <dl class="kv"><dt>IP address</dt><dd class="mono" id="ethIp">–</dd><dt>Link speed</dt><dd id="ethSpeed">–</dd><dt>Traffic now</dt><dd id="ethRate">–</dd></dl>
+            <button class="copy" data-copy-id="ethShare"><span><span class="lbl">Windows share address</span><span class="val mono" id="ethShare">–</span></span><span class="ok">✓</span></button>
+          </div>
+
+          <div class="card" style="--i:2">
+            <div class="net-head"><div class="net-ico" style="color:var(--blue)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M1.5 9a15 15 0 0 1 21 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></svg></div>
+              <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Wi-Fi</h3><span class="muted" style="font-size:13px" id="wifiState">–</span></div>
+              <span class="spacer"></span><span class="signal" id="wifiBars"><i></i><i></i><i></i><i></i></span></div>
+            <dl class="kv"><dt>Network</dt><dd id="wifiSsid">–</dd><dt>IP address</dt><dd class="mono" id="wifiIp">–</dd><dt>Signal</dt><dd id="wifiSig">–</dd><dt>Traffic now</dt><dd id="wifiRate">–</dd></dl>
+            <button class="copy" data-copy-id="wifiShare"><span><span class="lbl">Windows share address</span><span class="val mono" id="wifiShare">–</span></span><span class="ok">✓</span></button>
+          </div>
+
+          <div class="card" style="--i:3">
+            <div class="net-head"><div class="net-ico" style="color:var(--violet)"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="5" r="2.2"/><circle cx="12" cy="5" r="2.2"/><circle cx="19" cy="5" r="2.2" opacity=".35"/><circle cx="5" cy="12" r="2.2" opacity=".35"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="5" cy="19" r="2.2" opacity=".35"/><circle cx="12" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2" opacity=".35"/></svg></div>
+              <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Tailscale</h3><span class="muted" style="font-size:13px" id="tsState">–</span></div>
+              <span class="spacer"></span><span class="dot" id="tsDot2"></span></div>
+            <dl class="kv"><dt>Tailscale IP</dt><dd class="mono" id="tsIp">–</dd><dt>Name</dt><dd class="mono" id="tsName">–</dd><dt>Traffic now</dt><dd id="tsRate">–</dd></dl>
+            <button class="copy" data-copy-id="tsShare"><span><span class="lbl">Share address from anywhere</span><span class="val mono" id="tsShare">–</span></span><span class="ok">✓</span></button>
+            <button class="copy" data-copy-id="tsSmb"><span><span class="lbl">iPhone Files → Connect to Server</span><span class="val mono" id="tsSmb">–</span></span><span class="ok">✓</span></button>
+          </div>
+
+          <div class="card" style="--i:4">
+            <h3>Your Tailscale devices</h3>
+            <ul class="peers" id="peers"><li class="muted">No devices yet</li></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- BACKUP ---------------- -->
+      <section class="view" id="view-backup" role="tabpanel">
+        <div class="section-title"><h2>iPhone photo &amp; video backup</h2></div>
+        <div class="grid">
+          <div class="card span-2" style="--i:1">
+            <div class="drop" id="drop">
+              <svg class="folder" id="folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="rgba(110,139,255,.15)"/><path d="M12 10v6M9.5 12.5 12 10l2.5 2.5"/></svg>
+              <div><strong style="font-size:19px">Back up photos &amp; videos</strong><p class="muted" style="margin:4px 0 0">Saved to the hard disk, sorted by year and month. Files already backed up are skipped.</p></div>
+              <button class="cta" id="pick">Choose photos &amp; videos</button>
+              <input type="file" id="files" multiple accept="image/*,video/*,image/heic,image/heif" hidden>
+            </div>
+            <div class="row between hidden" id="overall" style="margin-top:16px"><strong id="overallText">Uploading…</strong><span class="muted mono" id="overallPct">0%</span></div>
+            <div class="bar hidden" id="overallBarWrap"><i id="overallBar"></i></div>
+            <ul class="queue" id="queue"></ul>
+            <p class="tip">On iPhone: keep this page open and the screen on until it finishes. If the picker shows <b>Options</b>, choose <b>Current</b> to keep the original quality.</p>
+          </div>
+
+          <div class="card" style="--i:2">
+            <h3>Backed up so far</h3>
+            <div class="big" style="margin-top:8px"><span id="bkCount">–</span><small>files</small></div>
+            <div class="muted" id="bkSize" style="font-size:14px">–</div>
+            <div class="muted mono" id="bkDir" style="font-size:12px;margin-top:10px;word-break:break-all"></div>
+          </div>
+          <div class="card" style="--i:3">
+            <h3>Latest files</h3>
+            <ul class="recent" id="recent"><li class="muted">Nothing yet</li></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- POWER ---------------- -->
+      <section class="view" id="view-power" role="tabpanel">
+        <div class="section-title"><h2>Power</h2></div>
+        <div class="grid">
+          <div class="card power-card span-2" style="--i:1">
+            <h3>File server</h3>
+            <div class="state-word" id="stateWord">–</div>
+            <button class="mega" id="mega" role="switch" aria-checked="false" aria-label="File server on or off">
+              <span class="knob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v7"/><path d="M6.6 7.2a7 7 0 1 0 10.8 0"/></svg></span>
+            </button>
+            <p class="note">OFF stops sharing the hard disk (Windows, iPhone Files, Tailscale). The Pi and this dashboard keep running, so you can switch it back ON from here any time.</p>
+          </div>
+          <div class="card span-2" style="--i:2">
+            <h3 style="margin-bottom:14px">Whole Raspberry Pi — press and hold</h3>
+            <div class="hold-row">
+              <button class="hold warn" id="holdReboot" data-action="reboot">
+                <svg class="prog" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" stroke="rgba(255,255,255,.1)"/><circle class="bar-c" cx="26" cy="26" r="22" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg>
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+                <span><span class="ttl">Restart</span><span class="sub">Back in about 1 minute</span></span>
+              </button>
+              <button class="hold danger" id="holdShutdown" data-action="shutdown">
+                <svg class="prog" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" stroke="rgba(255,255,255,.1)"/><circle class="bar-c" cx="26" cy="26" r="22" stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"/></svg>
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
+                <span><span class="ttl">Shut down</span><span class="sub">Turn on again: unplug and replug power</span></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- stage overlay for the big moments -->
+<div class="stage" id="stage" aria-live="polite">
+  <div class="core"><span class="wave"></span><span class="wave"></span><div class="orb" id="stageOrb"></div><span class="orbit hidden" id="orbit"></span></div>
+  <div class="caption" id="stageCaption"></div>
+</div>
+<div class="blackout" id="blackout"><div><img src="/icon.svg" alt="" width="64" height="64" style="opacity:.6"><h2 style="margin-top:16px">Server is off</h2><p class="muted">Wait until the green light stops blinking.<br>To turn it on, unplug the power cable and plug it back in.</p></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const POLL_MS = 2000;
+const hist = { cpu: [], rx: [], tx: [] };
+let last = null, pollTimer = null, failCount = 0, busy = false;
+
+// ------------------------------------------------ helpers
+function api(path, opts = {}) {
+  return fetch(path, { credentials: "same-origin", ...opts, headers: { "X-Pi-Dash": "1", "Content-Type": "application/json", ...(opts.headers || {}) } });
+}
+function bytes(n, d = 1) {
+  if (n == null) return "–";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return n.toFixed(i < 2 ? 0 : d) + " " + u[i];
+}
+const rate = n => n == null ? "–" : bytes(n) + "/s";
+function dur(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+function setText(id, v) { const el = document.getElementById(id); if (el && el.textContent !== String(v)) el.textContent = v; }
+function toast(msg, ms = 2600) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), ms);
+}
+function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function push(arr, v, max = 60) { arr.push(v); if (arr.length > max) arr.shift(); }
+function sparkPath(vals, max) {
+  if (vals.length < 2) return "";
+  const w = 300, h = 50, step = w / (vals.length - 1);
+  return vals.map((v, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)},${(h - (v / (max || 1)) * h + 2).toFixed(1)}`).join(" ");
+}
+function copyText(text, btn) {
+  // clipboard API needs https; plain http on the home network needs the old way
+  const done = () => { replay(btn, "done"); setTimeout(() => btn.classList.remove("done"), 1400); toast("Copied " + text); };
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(done);
+  const ta = Object.assign(document.createElement("textarea"), { value: text });
+  ta.style.cssText = "position:fixed;opacity:0"; document.body.append(ta); ta.select();
+  try { document.execCommand("copy"); done(); } finally { ta.remove(); }
+}
+
+// ------------------------------------------------ session
+async function boot() {
+  try {
+    const s = await (await api("/api/session")).json();
+    s.authed ? showApp() : showLogin(s.has_password);
+  } catch { showLogin(true); toast("Server not reachable"); }
+}
+function showLogin(hasPw) {
+  $("#app").classList.add("hidden"); $("#login").classList.remove("hidden");
+  if (!hasPw) $("#loginErr").textContent = "No password set. On the Pi run: python3 server.py --set-password";
+  setTimeout(() => $("#pw").focus(), 200);
+}
+function showApp() {
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  movePill(); poll();
+}
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const form = e.currentTarget, btn = form.querySelector("button");
+  btn.disabled = true; $("#loginErr").textContent = "";
+  try {
+    const r = await api("/api/login", { method: "POST", body: JSON.stringify({ password: $("#pw").value }) });
+    if (r.ok) { showApp(); return; }
+    const j = await r.json().catch(() => ({}));
+    $("#loginErr").textContent = j.error || "Login failed";
+    replay(form, "wrong"); $("#pw").select();
+  } catch { $("#loginErr").textContent = "Server not reachable"; }
+  finally { btn.disabled = false; }
+});
+$("#logout").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST" }).catch(() => {});
+  clearTimeout(pollTimer); showLogin(true);
+});
+
+// ------------------------------------------------ tabs (pill follows with spring)
+function movePill() {
+  const sel = $(".tab[aria-selected=true]"), pill = $("#pill"), nav = $("nav.tabs");
+  if (!sel) return;
+  if (innerWidth >= 900) { pill.style.width = ""; pill.style.transform = `translateY(${sel.offsetTop}px)`; }
+  else { pill.style.width = sel.offsetWidth + "px"; pill.style.transform = `translateX(${sel.offsetLeft - 6}px)`; }
+}
+function showView(name, push = true) {
+  $$(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.view === name));
+  $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+  movePill(); scrollTo({ top: 0, behavior: "smooth" });
+  if (push) history.replaceState(null, "", "#" + name);
+}
+$$(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
+addEventListener("resize", movePill);
+if (location.hash.slice(1) && $("#view-" + location.hash.slice(1))) showView(location.hash.slice(1), false);
+
+// ------------------------------------------------ polling
+async function poll() {
+  clearTimeout(pollTimer);
+  if (document.hidden) return;
+  try {
+    const r = await api("/api/stats");
+    if (r.status === 401) return showLogin(true);
+    last = await r.json(); failCount = 0; render(last);
+    $("#liveDot").className = "dot live"; setText("liveText", "Live");
+  } catch {
+    if (++failCount > 1) { $("#liveDot").className = "dot bad"; setText("liveText", "Reconnecting"); }
+  }
+  pollTimer = setTimeout(poll, POLL_MS);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").classList.contains("hidden")) poll(); });
+
+// ------------------------------------------------ render
+const IFACE_ETH = "eth0", IFACE_WIFI = "wlan0", IFACE_TS = "tailscale0";
+function render(s) {
+  setText("host", s.host); setText("model", s.model);
+  $("#healthTitle").classList.remove("skeleton");
+
+  // health summary
+  const t = s.temp_c ?? 0, thr = s.throttled || { now: [], since_boot: [] };
+  const problems = [];
+  if (!s.disk.mounted) problems.push("Hard disk is not connected");
+  if (thr.now.includes("under_voltage")) problems.push("Power supply too weak right now");
+  if (t >= 80) problems.push("Very hot. Add airflow or a fan");
+  const warns = [];
+  if (t >= 70 && t < 80) warns.push("Running warm");
+  if (s.disk.mounted && s.disk.free / s.disk.total < 0.1) warns.push("Hard disk almost full");
+  if (thr.since_boot.includes("under_voltage") && !thr.now.includes("under_voltage")) warns.push("Power dipped since boot");
+  const orb = $("#orb");
+  orb.className = "orb" + (problems.length ? " bad" : warns.length ? " warn" : "");
+  setText("healthTitle", problems.length ? "Needs attention" : warns.length ? "Mostly fine" : "All systems good");
+  setText("healthSub", problems[0] || warns[0] || "Cool, powered and sharing your files.");
+  const alert = $("#alert");
+  const msg = problems.join(" · ");
+  if (msg && alert.textContent !== msg) { alert.textContent = msg; replay(alert, "show"); }
+  if (!msg) alert.classList.remove("show");
+  setText("uptime", "up " + dur(s.uptime));
+  $("#shareDot").className = "dot " + (s.share_on ? "" : "off"); setText("shareChip", s.share_on ? "File share ON" : "File share OFF");
+  const ts = s.tailscale || {};
+  $("#tsDot").className = "dot " + (ts.running ? "" : "off"); setText("tsChip", ts.running ? "Tailscale connected" : "Tailscale off");
+
+  // temperature: needle overshoots then settles (spring), fan spins faster when hot
+  if (s.temp_c != null) {
+    setText("temp", s.temp_c.toFixed(1));
+    const ang = -90 + Math.max(0, Math.min(1, (s.temp_c - 20) / 70)) * 180;
+    $("#needle").style.transform = `rotate(${ang}deg)`;
+    $("#fan").style.setProperty("--fan", Math.max(.35, 3 - (s.temp_c - 35) / 15) + "s");
+    setText("tempNote", t < 60 ? "Cool" : t < 70 ? "Normal under load" : t < 80 ? "Warm — check airflow" : "Hot — Pi will slow down");
+  }
+
+  // disk ring
+  if (s.disk.mounted) {
+    const used = s.disk.used / s.disk.total, ring = $("#diskRing");
+    ring.style.strokeDashoffset = (314.16 * (1 - used)).toFixed(1);
+    ring.style.stroke = used > .9 ? "var(--red)" : used > .75 ? "var(--amber)" : "var(--blue)";
+    setText("diskFree", bytes(s.disk.free));
+    setText("diskUsed", `${bytes(s.disk.used)} used of ${bytes(s.disk.total)} · ${Math.round(used * 100)}%`);
+  } else { setText("diskFree", "—"); setText("diskUsed", "Not connected"); }
+
+  // cpu, memory, sd
+  push(hist.cpu, s.cpu);
+  setText("cpu", Math.round(s.cpu)); setText("load", "load " + s.load.map(x => x.toFixed(2)).join(" "));
+  $("#cpuSpark path").setAttribute("d", sparkPath(hist.cpu, 100));
+  const mp = s.mem.used / s.mem.total;
+  setText("mem", Math.round(mp * 100)); setText("memTotal", `% of ${bytes(s.mem.total)}`);
+  $("#memBar").style.width = (mp * 100).toFixed(1) + "%";
+  if (s.sd.mounted) {
+    const sp = s.sd.used / s.sd.total;
+    setText("sdFree", bytes(s.sd.free) + " free"); setText("sdPct", Math.round(sp * 100) + "% used");
+    $("#sdBar").style.width = (sp * 100).toFixed(1) + "%";
+  }
+
+  // live network: sum of real interfaces
+  let rx = 0, tx = 0;
+  for (const k of [IFACE_ETH, IFACE_WIFI]) if (s.net[k]) { rx += s.net[k].rx; tx += s.net[k].tx; }
+  push(hist.rx, rx); push(hist.tx, tx);
+  setText("rx", rate(rx)); setText("tx", rate(tx));
+  const nmax = Math.max(1024, ...hist.rx, ...hist.tx);
+  const np = $$("#netSpark path"); np[0].setAttribute("d", sparkPath(hist.rx, nmax)); np[1].setAttribute("d", sparkPath(hist.tx, nmax));
+
+  renderNetwork(s); renderBackup(s.backup); renderPower(s);
+}
+
+function ifaceRate(s, k) { const n = s.net[k]; return n ? `↓ ${rate(n.rx)}  ↑ ${rate(n.tx)}` : "–"; }
+function renderNetwork(s) {
+  const eth = s.ifaces[IFACE_ETH] || {}, wl = s.ifaces[IFACE_WIFI] || {}, ts = s.tailscale || {};
+  const ethOn = !!eth.ip;
+  $("#ethDot").className = "dot " + (ethOn ? "live" : "off");
+  setText("ethState", ethOn ? "Connected" : "Cable not connected");
+  setText("ethIp", eth.ip || "–"); setText("ethSpeed", eth.speed_mbps ? eth.speed_mbps + " Mbit/s" : "–");
+  setText("ethRate", ifaceRate(s, IFACE_ETH)); setText("ethShare", eth.ip ? `\\\\${eth.ip}\\hdd` : "–");
+
+  setText("wifiState", wl.ip ? "Connected" : "Not connected");
+  setText("wifiSsid", wl.ssid || "–"); setText("wifiIp", wl.ip || "–");
+  const dbm = wl.signal_dbm, lvl = dbm == null ? 0 : dbm > -55 ? 4 : dbm > -65 ? 3 : dbm > -75 ? 2 : 1;
+  $$("#wifiBars i").forEach((b, i) => b.classList.toggle("on", i < lvl));
+  setText("wifiSig", dbm == null ? "–" : `${dbm} dBm · ${["", "weak", "fair", "good", "excellent"][lvl]}`);
+  setText("wifiRate", ifaceRate(s, IFACE_WIFI)); setText("wifiShare", wl.ip ? `\\\\${wl.ip}\\hdd` : "–");
+
+  $("#tsDot2").className = "dot " + (ts.running ? "live" : "off");
+  setText("tsState", ts.running ? "Reachable from anywhere" : ts.installed ? "Installed, not connected" : "Not installed");
+  setText("tsIp", ts.ip || "–"); setText("tsName", ts.name || "–"); setText("tsRate", ifaceRate(s, IFACE_TS));
+  setText("tsShare", ts.ip ? `\\\\${ts.ip}\\hdd` : "–"); setText("tsSmb", ts.ip ? `smb://${ts.ip}` : "–");
+  const peers = ts.peers || [], ul = $("#peers");
+  const html = peers.length ? peers.map(p => `<li><span class="dot ${p.online ? "live" : "off"}"></span><span>${esc(p.name || "?")} <span class="muted">· ${esc(p.os || "")}</span></span><span class="mono">${esc(p.ip || "")}</span></li>`).join("")
+    : `<li class="muted">No other devices yet</li>`;
+  if (ul.dataset.h !== html) { ul.innerHTML = html; ul.dataset.h = html; }
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+$$(".copy").forEach(b => b.addEventListener("click", () => {
+  const v = document.getElementById(b.dataset.copyId).textContent;
+  if (v && v !== "–") copyText(v, b);
+}));
+
+function renderBackup(b) {
+  if (!b) return;
+  setText("bkCount", b.count.toLocaleString()); setText("bkSize", bytes(b.bytes) + " on the hard disk"); setText("bkDir", b.dir);
+  const html = b.recent.length ? b.recent.map(f => `<li><span>${esc(f.name)}</span><span class="muted">${bytes(f.size)}</span></li>`).join("") : `<li class="muted">Nothing yet</li>`;
+  const ul = $("#recent"); if (ul.dataset.h !== html) { ul.innerHTML = html; ul.dataset.h = html; }
+}
+
+// ------------------------------------------------ backup upload
+const pick = $("#pick"), input = $("#files"), drop = $("#drop");
+pick.addEventListener("click", () => input.click());
+input.addEventListener("change", () => { startUpload([...input.files]); input.value = ""; });
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => startUpload([...e.dataTransfer.files].filter(f => /^(image|video)\//.test(f.type) || /\.(heic|heif|mov|mp4|jpe?g|png)$/i.test(f.name))));
+
+let uploading = false;
+async function startUpload(files) {
+  if (!files.length || uploading) return;
+  uploading = true; pick.disabled = true;
+  const total = files.reduce((a, f) => a + f.size, 0), sent = new Array(files.length).fill(0);
+  let ok = 0, skipped = 0, failed = 0;
+  ["#overall", "#overallBarWrap"].forEach(s => $(s).classList.remove("hidden"));
+  const q = $("#queue"); q.innerHTML = "";
+  const rows = files.map(f => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="name">${esc(f.name)}</span><span class="st">waiting</span><div class="bar"><i></i></div>`;
+    q.append(li); return li;
+  });
+  const update = () => {
+    const done = sent.reduce((a, b) => a + b, 0), pct = total ? done / total : 1;
+    $("#overallBar").style.width = (pct * 100).toFixed(1) + "%";
+    setText("overallPct", Math.floor(pct * 100) + "%");
+    setText("overallText", `Uploading ${ok + skipped + failed} of ${files.length}`);
+  };
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++, f = files[i], li = rows[i];
+      li.querySelector(".st").textContent = "0%";
+      try {
+        const res = await sendFile(f, p => { sent[i] = p * f.size; li.querySelector(".bar i").style.width = (p * 100) + "%"; li.querySelector(".st").textContent = Math.floor(p * 100) + "%"; update(); });
+        sent[i] = f.size;
+        if (res.skipped) { skipped++; li.className = "skip"; li.querySelector(".st").textContent = "already saved"; }
+        else { ok++; li.className = "ok"; li.querySelector(".st").textContent = "saved ✓"; flyToFolder(li); }
+      } catch (err) {
+        failed++; li.className = "err"; li.querySelector(".st").textContent = err.message || "failed";
+      }
+      update();
+    }
+  };
+  await Promise.all([worker(), worker()]); // two at a time: fast without choking Wi-Fi
+  uploading = false; pick.disabled = false;
+  setText("overallText", failed ? `${ok} saved, ${skipped} skipped, ${failed} failed` : `Done! ${ok} saved${skipped ? `, ${skipped} already there` : ""}`);
+  if (!failed && ok) confetti();
+  else if (failed) toast(`${failed} file(s) failed. Tap Choose again to retry them.`, 4000);
+  poll();
+}
+function sendFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `/api/upload?name=${encodeURIComponent(file.name)}&mtime=${file.lastModified || 0}`);
+    x.setRequestHeader("X-Pi-Dash", "1");
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.upload.onprogress = e => e.lengthComputable && onProgress(e.loaded / e.total);
+    x.onload = () => {
+      let j = {}; try { j = JSON.parse(x.responseText); } catch {}
+      x.status === 200 ? resolve(j) : reject(new Error(j.error || "error " + x.status));
+    };
+    x.onerror = () => reject(new Error("connection lost"));
+    x.send(file);
+  });
+}
+// a saved file's chip flies in an arc into the folder, which squashes on landing
+function flyToFolder(li) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const a = li.getBoundingClientRect(), b = $("#folder").getBoundingClientRect();
+  const sx = a.left + 20, sy = a.top + 10, ex = b.left + b.width / 2, ey = b.top + b.height / 2;
+  const cx = (sx + ex) / 2 + 80, cy = Math.min(sy, ey) - 140;
+  const chip = document.createElement("span");
+  chip.className = "fly"; chip.textContent = "✓";
+  chip.style.left = "0px"; chip.style.top = "0px";
+  chip.style.offsetPath = `path("M${sx},${sy} Q${cx},${cy} ${ex},${ey}")`;
+  document.body.append(chip);
+  chip.addEventListener("animationend", () => { chip.remove(); replay($("#folder"), "bump"); });
+}
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colors = ["#2EE6C5", "#6E8BFF", "#B57CFF", "#FFB547", "#FF5470"];
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElement("i"); c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw"; c.style.background = colors[i % colors.length];
+    c.style.setProperty("--x", (Math.random() * 240 - 120) + "px"); c.style.setProperty("--r", (Math.random() * 900 - 450) + "deg");
+    c.style.setProperty("--d", (1.2 + Math.random() * 1.2) + "s"); c.style.animationDelay = Math.random() * .25 + "s";
+    document.body.append(c); c.addEventListener("animationend", () => c.remove());
+  }
+}
+
+// ------------------------------------------------ power: file server switch
+function renderPower(s) {
+  if (busy) return;
+  const m = $("#mega"); m.setAttribute("aria-checked", s.share_on);
+  const w = $("#stateWord"); w.textContent = s.share_on ? "ON" : "OFF"; w.className = "state-word " + (s.share_on ? "on" : "off");
+}
+const stage = $("#stage"), stageOrb = $("#stageOrb");
+function stageShow(mode, caption, sub = "") {
+  stage.className = "stage show";
+  stageOrb.className = "orb" + (mode === "douse" ? "" : "");
+  $("#stageCaption").innerHTML = `${esc(caption)}${sub ? `<small>${esc(sub)}</small>` : ""}`;
+  stage.querySelectorAll(".p").forEach(p => p.remove());
+  if (mode === "ignite") for (let i = 0; i < 16; i++) {
+    const p = document.createElement("span"); p.className = "p";
+    p.style.setProperty("--a", (i * 22.5) + "deg"); p.style.background = i % 2 ? "var(--teal)" : "var(--violet)";
+    stage.querySelector(".core").append(p);
+  }
+  void stage.offsetWidth; if (mode) stage.classList.add(mode);
+}
+const stageHide = (ms = 0) => setTimeout(() => { stage.className = "stage"; }, ms);
+$("#mega").addEventListener("click", async () => {
+  if (busy) return;
+  const m = $("#mega"), turnOn = m.getAttribute("aria-checked") !== "true";
+  busy = true; m.classList.add("windup", "busy");                 // anticipation: knob pulls back
+  await new Promise(r => setTimeout(r, 170));
+  m.classList.remove("windup"); m.setAttribute("aria-checked", turnOn); // optimistic: feels instant
+  stageShow(turnOn ? "ignite" : "douse", turnOn ? "FILE SERVER ON" : "FILE SERVER OFF", turnOn ? "Your hard disk is shared again" : "Hard disk is no longer shared");
+  const t0 = Date.now();
+  try {
+    const r = await api("/api/action", { method: "POST", body: JSON.stringify({ action: turnOn ? "share_on" : "share_off" }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "failed");
+    await new Promise(r => setTimeout(r, Math.max(0, 1500 - (Date.now() - t0))));
+    stageHide();
+  } catch (e) {
+    stageHide(); m.setAttribute("aria-checked", !turnOn); replay($(".power-card"), "shake-it");
+    $(".power-card").animate([{ transform: "translateX(0)" }, { transform: "translateX(-10px)" }, { transform: "translateX(10px)" }, { transform: "translateX(0)" }], { duration: 360 });
+    toast("Could not switch: " + e.message, 4000);
+  } finally {
+    busy = false; m.classList.remove("busy"); poll();
+  }
+});
+
+// ------------------------------------------------ power: press and hold to restart / shut down
+const HOLD_MS = 1500;
+$$(".hold").forEach(btn => {
+  const circ = btn.querySelector(".bar-c"), LEN = 138.2;
+  let raf = 0, start = 0, fired = false;
+  const setP = p => { circ.style.strokeDashoffset = (LEN * (1 - p)).toFixed(1); btn.classList.toggle("near", p > .75 && p < 1); };
+  const tick = now => {
+    const p = Math.min(1, (now - start) / HOLD_MS); setP(p);
+    if (p >= 1) { fired = true; release(true); doPower(btn.dataset.action); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  const press = e => {
+    if (fired || e.button > 0) return;
+    e.preventDefault(); start = performance.now(); btn.classList.add("holding");
+    circ.style.transition = "none"; raf = requestAnimationFrame(tick);
+  };
+  const release = (keep = false) => {
+    cancelAnimationFrame(raf); btn.classList.remove("holding", "near");
+    if (!keep) { circ.style.transition = "stroke-dashoffset 500ms var(--spring)"; setP(0); }
+  };
+  btn.addEventListener("pointerdown", press);
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, () => !fired && release()));
+  btn.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) press(e); });
+  btn.addEventListener("keyup", e => { if (e.key === "Enter" || e.key === " ") !fired && release(); });
+  btn.addEventListener("click", e => { e.preventDefault(); if (!fired && e.detail === 0) return; if (!fired) toast("Press and hold to confirm"); });
+});
+async function doPower(action) {
+  clearTimeout(pollTimer);
+  try {
+    const r = await api("/api/action", { method: "POST", body: JSON.stringify({ action }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "failed");
+  } catch (e) { toast("Could not " + action + ": " + e.message, 4000); location.reload(); return; }
+  if (action === "shutdown") {
+    stageShow("douse", "SHUTTING DOWN", "Saving everything safely…");
+    setTimeout(() => { stageHide(); document.body.classList.add("crt"); }, 1400);
+    setTimeout(() => $("#blackout").classList.add("show"), 2100);
+  } else {
+    stageShow("", "RESTARTING", "Back in about a minute"); $("#orbit").classList.remove("hidden");
+    const t0 = Date.now();
+    const wait = async () => {
+      if (Date.now() - t0 > 20000) {
+        try { const r = await fetch("/api/session", { cache: "no-store" }); if (r.ok) { location.reload(); return; } } catch {}
+      }
+      setTimeout(wait, 3000);
+    };
+    setTimeout(wait, 3000);
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

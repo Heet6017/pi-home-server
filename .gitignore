@@ -1,0 +1,5 @@
+password.hash
+secret.key
+__pycache__/
+*.pyc
+demo-data/
