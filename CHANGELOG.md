@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 (2026-11-30)
+
+- Project renamed to **Pi Home Server**: the server build comes first, the dashboard second
+- New step-by-step setup guide in `docs/SETUP.md`, including the problems hit during the real build
+- Dashboard code moved to `dashboard/` with its own README
+
 ## 1.0.0 (2026-11-29)
 
 First public release.

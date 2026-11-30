@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping make Pi Server Dashboard better.
+Thanks for helping make Pi Home Server better. You can improve the **setup guide** (`docs/SETUP.md`: clearer steps, other routers, other Pi models) or the **dashboard** (`dashboard/`).
 
 ## Ground rules
 
@@ -13,8 +13,8 @@ Thanks for helping make Pi Server Dashboard better.
 ## Getting started
 
 ```bash
-git clone https://github.com/Heet6017/pi-server-dashboard.git
-cd pi-server-dashboard
+git clone https://github.com/Heet6017/pi-home-server.git
+cd pi-home-server/dashboard
 python server.py --set-password
 DASH_DEMO=1 DASH_DISK=./demo-data python server.py   # fake data, no system commands
 python -m unittest discover tests
@@ -29,7 +29,7 @@ python -m unittest discover tests
 
 ## Reporting bugs and ideas
 
-Use the [issue templates](https://github.com/Heet6017/pi-server-dashboard/issues/new/choose). For bugs include your Pi model, OS version (`cat /etc/os-release`) and what the dashboard showed.
+Use the [issue templates](https://github.com/Heet6017/pi-home-server/issues/new/choose). For bugs include your Pi model, OS version (`cat /etc/os-release`) and what the dashboard showed.
 
 **Security problems:** please don't open a public issue. See [SECURITY.md](SECURITY.md).
 

@@ -12,7 +12,7 @@ Include what you found, how to reproduce it, and what an attacker could do. You 
 Only the latest version on `main` gets security fixes. Update with:
 
 ```bash
-git pull && bash install.sh
+cd pi-home-server && git pull && cd dashboard && bash install.sh
 ```
 
 ## Safe deployment
