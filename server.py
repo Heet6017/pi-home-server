@@ -624,7 +624,7 @@ class Stats:
         self.updates = Updater()
         self.pihole = PiHole()
         self.ads = Background((lambda: dict(DEMO_ADS)) if DEMO else self.pihole.stats, 10, {"installed": False})
-        self.disk_clients = Background((lambda: ["192.168.31.122", "100.90.1.2"]) if DEMO else disk_clients, 10)
+        self.disk_clients = Background((lambda: ["192.168.1.20", "100.64.0.11"]) if DEMO else disk_clients, 10)
 
     def rates(self):
         with self.mu:
@@ -679,7 +679,7 @@ def demo_snapshot(stats):
     t = 52 + 6 * random.random()
     gb = 1000**3
     return {
-        "host": "HEET-PATEL", "user": "heet_patel", "model": "Raspberry Pi 4 Model B (demo)", "time": int(time.time()),
+        "host": "pi-server", "user": "pi", "model": "Raspberry Pi 4 Model B (demo)", "time": int(time.time()),
         "uptime": int(time.time() - DEMO_STATE["started"]), "load": (0.42, 0.37, 0.30), "cpu": round(8 + 20 * random.random(), 1),
         "temp_c": round(t, 1), "throttled": {"now": [], "since_boot": []},
         "mem": {"total": 4 * gb, "used": int(1.3 * gb)},
@@ -687,13 +687,13 @@ def demo_snapshot(stats):
         "sd": {"mounted": True, "total": 15 * gb, "used": 6 * gb, "free": 9 * gb},
         "net": {"eth0": {"rx": random.random() * 4e6, "tx": random.random() * 6e5},
                 "wlan0": {"rx": 1200.0, "tx": 800.0}, "tailscale0": {"rx": 3000.0, "tx": 1500.0}},
-        "ifaces": {"eth0": {"ip": "192.168.31.87", "up": True, "speed_mbps": 1000},
-                   "wlan0": {"ip": "192.168.31.140", "up": True, "ssid": "Home Wi-Fi", "signal_dbm": -58},
-                   "tailscale0": {"ip": "100.87.199.127", "up": True}},
-        "tailscale": {"installed": True, "running": True, "ip": "100.87.199.127", "name": "heet-patel",
-                      "dns": "heet-patel.tail.ts.net",
-                      "peers": [{"name": "desktop", "os": "windows", "ip": "100.67.161.45", "online": True},
-                                {"name": "iphone", "os": "iOS", "ip": "100.90.1.2", "online": False}]},
+        "ifaces": {"eth0": {"ip": "192.168.1.50", "up": True, "speed_mbps": 1000},
+                   "wlan0": {"ip": "192.168.1.51", "up": True, "ssid": "Home Wi-Fi", "signal_dbm": -58},
+                   "tailscale0": {"ip": "100.64.0.10", "up": True}},
+        "tailscale": {"installed": True, "running": True, "ip": "100.64.0.10", "name": "pi-server",
+                      "dns": "pi-server.example.ts.net",
+                      "peers": [{"name": "laptop", "os": "windows", "ip": "100.64.0.11", "online": True},
+                                {"name": "iphone", "os": "iOS", "ip": "100.64.0.12", "online": False}]},
         "share_on": DEMO_STATE["share_on"],
         "backup": stats.backups(),
     }
@@ -780,6 +780,8 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def authed(self):
+        if DEMO and os.environ.get("DASH_DEMO_OPEN") == "1":
+            return True  # demo with fake data only: lets screenshot tools skip the login
         return token_valid(load_secret(), self.cookie_token())
 
     def body_size(self):

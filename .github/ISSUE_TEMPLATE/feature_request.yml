@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest something the dashboard should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Describe the task, not the solution. Example, "I want to know when the disk is almost full without opening the dashboard."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could the dashboard help? Sketches welcome.

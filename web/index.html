@@ -322,6 +322,8 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
 .confetti{position:fixed;z-index:85;top:-10px;width:9px;height:14px;border-radius:2px;pointer-events:none;animation:fall var(--d,1.6s) var(--ease-in-out) forwards}
 @keyframes fall{to{transform:translate(var(--x),105vh) rotate(var(--r))}}
 
+/* ?static=1 freezes motion so screenshots show final states */
+.static *,.static *::before,.static *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
 }
@@ -639,6 +641,7 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
 
 <script>
 "use strict";
+if (new URLSearchParams(location.search).has("static")) document.documentElement.classList.add("static");
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const POLL_MS = 2000;
