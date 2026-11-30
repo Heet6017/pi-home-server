@@ -78,7 +78,8 @@ fi
 if command -v pihole >/dev/null 2>&1 && [ ! -f "$DEST/pihole.key" ]; then
   echo "==> Choose a password for the ad blocker's own web page (Pi-hole)"
   read -rsp "Ad blocker password: " PHPW; echo
-  sudo pihole setpassword "$PHPW" >/dev/null
+  # printf is a shell builtin and pihole reads its prompt from stdin: the password never shows in `ps`
+  printf '%s\n%s\n' "$PHPW" "$PHPW" | sudo pihole setpassword >/dev/null
   printf '%s' "$PHPW" | (cd "$DEST" && python3 server.py --link-pihole)  # via stdin, not argv
   unset PHPW
 fi
