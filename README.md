@@ -11,6 +11,8 @@ One Python file, no dependencies, works on phone, tablet and desktop.
 - **Files**: browse the hard disk, open photos and videos (with seeking), download, upload into any folder, new folder, rename, delete. Delete moves items to a hidden `.dashboard-trash` folder on the disk.
 - **Health and history**: hard-disk health (SMART: verdict, bad sectors, hours, temperature) and 24-hour graphs of temperature, CPU and disk use.
 - **System**: switch the file server (Samba) ON/OFF, restart Samba, Tailscale, SSH or the dashboard, install software updates with a live log, and press-and-hold to restart or shut down the Pi.
+- **Ad blocker**: optional Pi-hole install; the dashboard shows ads blocked, devices protected, top blocked domains, and has an ON/OFF switch and a 5-minute pause.
+- **Connected devices**: who has the hard disk open (Samba), how many devices use the ad blocker, and Tailscale devices online.
 - Password login, 30-day session, 5 wrong tries lock that device out for a minute.
 
 ## Install on the Pi

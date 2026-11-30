@@ -245,6 +245,20 @@ nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));tr
 .sheet button.danger{color:var(--red)}
 .sheet button:active{transform:scale(.97)}
 
+/* ---------- ad blocker, devices */
+.mega.mini{width:92px;height:50px}
+.mega.mini::before{inset:-10px}
+.mega.mini .knob{top:5px;left:5px;width:38px;height:38px}
+.mega.mini[aria-checked=true] .knob{transform:translateX(42px)}
+.mega.mini.windup .knob{transform:translateX(-4px) scale(.85,1.1)}
+.mega.mini[aria-checked=true].windup .knob{transform:translateX(46px) scale(.85,1.1)}
+.ad-stats,.dev-grid{display:grid;gap:14px;margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.ad-stats>div,.dev-grid>div{display:grid;gap:2px}
+.ad-stats .muted,.dev-grid .muted{font-size:13px}
+#adMini{cursor:pointer}
+#adMini:hover{border-color:rgba(255,255,255,.18)}
+.ad-stats .big.pop,.big.pop{animation:squash 420ms var(--spring)}
+
 /* ---------- history chart, health, services, updates */
 .seg{display:inline-flex;padding:3px;border-radius:12px;background:var(--surface-2);gap:2px}
 .seg button{min-height:36px;padding:0 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);transition:all var(--snap)}
@@ -415,6 +429,12 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
             <svg class="spark" id="netSpark" viewBox="0 0 300 54" preserveAspectRatio="none"><path stroke="var(--teal)"/><path stroke="var(--violet)" opacity=".8"/></svg>
           </div>
 
+          <div class="card" style="--i:6" id="adMini" role="button" tabindex="0" title="Open ad blocker">
+            <div class="row between"><h3>Ad blocker</h3><span class="chip"><span class="dot off" id="adMiniDot"></span><span id="adMiniState">–</span></span></div>
+            <div class="big" style="margin-top:8px"><span id="adMiniBlocked">–</span><small>ads blocked today</small></div>
+            <div class="muted" style="font-size:14px" id="adMiniSub">&nbsp;</div>
+          </div>
+
           <div class="card" style="--i:6">
             <h3>Hard disk health</h3>
             <div class="health-v" id="hVerdict">Checking…</div>
@@ -463,6 +483,42 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
             </div>
             <p class="tip">Login for the hard disk: username <b class="mono" id="aUser">your Pi username</b> and your Samba password. At home the 🌍 addresses work too, so you can always use those.</p>
           </div>
+          <div class="card span-2" style="--i:1" id="adCard">
+            <div class="row between" style="flex-wrap:wrap;gap:12px">
+              <div class="row"><div class="net-ico" style="color:var(--red)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6Z"/><path d="m9 9 6 6M15 9l-6 6"/></svg></div>
+                <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Ad blocker</h3><span class="muted" style="font-size:13px" id="adState">–</span></div></div>
+              <button class="mega mini" id="adSwitch" role="switch" aria-checked="false" aria-label="Ad blocker on or off"><span class="knob"></span></button>
+            </div>
+            <div id="adBody">
+              <div class="ad-stats">
+                <div><span class="big" id="adBlocked">–</span><span class="muted">ads blocked today</span></div>
+                <div><span class="big" id="adPct">–</span><span class="muted">of all requests</span></div>
+                <div><span class="big" id="adClients">–</span><span class="muted">devices protected</span></div>
+                <div><span class="big" id="adQueries">–</span><span class="muted">requests checked</span></div>
+              </div>
+              <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:14px">
+                <button class="tool" id="adPause">⏸ Pause 5 min</button>
+                <a class="tool" id="adAdmin" href="#" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">Full ad blocker settings ↗</a>
+              </div>
+              <h3 style="margin-top:18px">Most blocked today</h3>
+              <ul class="recent" id="adTop"></ul>
+            </div>
+            <div id="adSetup" class="hidden">
+              <p class="tip" id="adSetupText"></p>
+            </div>
+            <p class="tip" id="adHow">To protect every device at home, set your router's <b>DNS server</b> to <b class="mono" id="adDnsIp">your Pi</b>. To protect your phone and laptop anywhere, add <b class="mono" id="adTsIp">the Pi's Tailscale IP</b> as a DNS server in the Tailscale admin page and turn on <b>Override DNS servers</b>.</p>
+          </div>
+
+          <div class="card" style="--i:2">
+            <h3>Connected devices</h3>
+            <div class="dev-grid">
+              <div><span class="big" id="devDisk">–</span><span class="muted">using the hard disk now</span></div>
+              <div><span class="big" id="devAds">–</span><span class="muted">using the ad blocker</span></div>
+              <div><span class="big" id="devTs">–</span><span class="muted">Tailscale devices online</span></div>
+            </div>
+            <ul class="peers" id="devList"></ul>
+          </div>
+
           <div class="card" style="--i:1">
             <div class="net-head"><div class="net-ico" style="color:var(--teal)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 18v-3M12 18v-3M16 18v-3M9 6V3h6v3"/></svg></div>
               <div><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--text)">Ethernet</h3><span class="muted" style="font-size:13px" id="ethState">–</span></div>
@@ -767,6 +823,7 @@ function render(s) {
 
   renderNetwork(s); renderBackup(s.backup); renderPower(s);
   renderHealth(s.health); renderServices(s.services); renderUpdates(s.updates);
+  renderAds(s); renderDevices(s);
 }
 
 function ifaceRate(s, k) { const n = s.net[k]; return n ? `↓ ${rate(n.rx)}  ↑ ${rate(n.tx)}` : "–"; }
@@ -1045,6 +1102,69 @@ async function watchUpdate() {
     toast(u.ok ? "Update finished ✓" : "Update failed. See the log.", 4000);
   } catch { updTimer = setTimeout(watchUpdate, 4000); return; }
   updTimer = 0;
+}
+
+// ------------------------------------------------ ad blocker and connected devices
+let adBusy = false;
+const num = n => n == null ? "–" : Number(n).toLocaleString();
+function bump(id, v) { const el = document.getElementById(id); if (el.textContent !== v) { el.textContent = v; replay(el, "pop"); } }
+function renderAds(s) {
+  const a = s.ads || {}, eth = s.ifaces[IFACE_ETH] || {}, wl = s.ifaces[IFACE_WIFI] || {}, ts = s.tailscale || {};
+  const home = eth.ip || wl.ip || "–";
+  setText("adDnsIp", home); setText("adTsIp", ts.ip || "the Pi's Tailscale IP");
+  $("#adAdmin").href = `http://${home}/admin/`;
+  const ready = a.installed && a.linked && !a.error;
+  $("#adBody").classList.toggle("hidden", !ready); $("#adSetup").classList.toggle("hidden", ready);
+  $("#adSwitch").classList.toggle("hidden", !ready);
+  const mini = { dot: "dot off", state: "Not set up", sub: "" };
+  if (!a.installed) setText("adSetupText", "The ad blocker (Pi-hole) is not installed yet. Run install.sh on the Pi again and answer y to the ad blocker question.");
+  else if (!a.linked) setText("adSetupText", "Pi-hole is installed but not linked. Run install.sh on the Pi again to link it.");
+  else if (a.error) setText("adSetupText", "Cannot reach Pi-hole: " + a.error);
+  if (!ready) { setText("adState", "Not set up"); } else {
+    const paused = !a.enabled && a.timer;
+    setText("adState", a.enabled ? `Blocking ${num(a.domains)} ad and tracker domains` : paused ? `Paused for ${Math.ceil(a.timer / 60)} more min` : "Off: ads are not blocked");
+    if (!adBusy) $("#adSwitch").setAttribute("aria-checked", a.enabled);
+    bump("adBlocked", num(a.blocked)); bump("adPct", a.percent == null ? "–" : a.percent.toFixed(1) + "%");
+    bump("adClients", num(a.clients)); bump("adQueries", num(a.queries));
+    setText("adPause", a.enabled ? "⏸ Pause 5 min" : "▶ Turn back on");
+    const html = (a.top || []).map(d => `<li><span class="mono">${esc(d.domain)}</span><span class="muted">${num(d.count)}</span></li>`).join("") || `<li class="muted">Nothing blocked yet</li>`;
+    const ul = $("#adTop"); if (ul.dataset.h !== html) { ul.innerHTML = html; ul.dataset.h = html; }
+    Object.assign(mini, { dot: a.enabled ? "dot live" : "dot warn", state: a.enabled ? "On" : paused ? "Paused" : "Off", sub: a.percent == null ? "" : `${a.percent.toFixed(1)}% of ${num(a.queries)} requests` });
+  }
+  $("#adMiniDot").className = mini.dot; setText("adMiniState", mini.state);
+  setText("adMiniBlocked", ready ? num(a.blocked) : "–"); setText("adMiniSub", mini.sub || (ready ? "" : "Tap to set up"));
+}
+async function adAction(action) {
+  const sw = $("#adSwitch"), on = action === "adblock_on";
+  adBusy = true; sw.classList.add("windup", "busy");                 // anticipation, then the move
+  await new Promise(r => setTimeout(r, 160));
+  sw.classList.remove("windup"); sw.setAttribute("aria-checked", on);
+  try {
+    const r = await api("/api/action", { method: "POST", body: JSON.stringify({ action }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "failed");
+    toast(on ? "Ad blocker ON 🛡️" : action === "adblock_pause" ? "Ads allowed for 5 minutes" : "Ad blocker OFF");
+    if (on) replay($("#adCard"), "pop");
+  } catch (e) {
+    sw.setAttribute("aria-checked", !on); replay($("#adCard"), "shake-x");
+    $("#adCard").animate([{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "none" }], { duration: 320 });
+    toast("Could not change the ad blocker: " + e.message, 4000);
+  } finally { adBusy = false; sw.classList.remove("busy"); setTimeout(poll, 600); }
+}
+$("#adSwitch").addEventListener("click", () => { if (!adBusy) adAction($("#adSwitch").getAttribute("aria-checked") === "true" ? "adblock_off" : "adblock_on"); });
+$("#adPause").addEventListener("click", () => adAction(last && last.ads && last.ads.enabled ? "adblock_pause" : "adblock_on"));
+$("#adMini").addEventListener("click", () => showView("network"));
+$("#adMini").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showView("network"); } });
+
+function renderDevices(s) {
+  const ts = s.tailscale || {}, peers = ts.peers || [], disk = s.disk_clients, a = s.ads || {};
+  const byIp = Object.fromEntries(peers.map(p => [p.ip, p.name]));
+  bump("devDisk", disk == null ? "–" : String(disk.length));
+  bump("devAds", a.clients == null ? "–" : String(a.clients));
+  bump("devTs", peers.length ? `${peers.filter(p => p.online).length}/${peers.length}` : "0");
+  const html = (disk || []).map(ip => `<li><span class="dot live"></span><span>${esc(byIp[ip] || "Device")} <span class="muted">· has the disk open</span></span><span class="mono">${esc(ip)}</span></li>`).join("")
+    || `<li class="muted">Nobody has the hard disk open right now</li>`;
+  const ul = $("#devList"); if (ul.dataset.h !== html) { ul.innerHTML = html; ul.dataset.h = html; }
 }
 
 // ------------------------------------------------ 24 h history chart

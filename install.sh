@@ -33,7 +33,8 @@ Cmnd_Alias PIDASH_POWER = /usr/bin/systemctl start smbd, /usr/bin/systemctl stop
 Cmnd_Alias PIDASH_SVC = /usr/bin/systemctl restart smbd, /usr/bin/systemctl restart tailscaled, /usr/bin/systemctl restart ssh, /usr/bin/systemctl restart pi-dashboard
 Cmnd_Alias PIDASH_DISK = /usr/sbin/smartctl -j -H -A -d sat /dev/sd[a-z], /usr/sbin/smartctl -j -H -A /dev/sd[a-z]
 Cmnd_Alias PIDASH_APT = /usr/bin/apt-get update, /usr/bin/apt-get -y upgrade
-$APP_USER ALL=(root) NOPASSWD: PIDASH_POWER, PIDASH_SVC, PIDASH_DISK, PIDASH_APT
+Cmnd_Alias PIDASH_SMB = /usr/bin/smbstatus --json
+$APP_USER ALL=(root) NOPASSWD: PIDASH_POWER, PIDASH_SVC, PIDASH_DISK, PIDASH_APT, PIDASH_SMB
 EOF
 sudo visudo -cf "$TMP" >/dev/null   # refuse a broken sudoers file
 sudo install -m 0440 -o root -g root "$TMP" "$SUDOERS"
@@ -61,6 +62,25 @@ EOF
 if [ ! -f "$DEST/password.hash" ]; then
   echo "==> Choose a password for the dashboard"
   (cd "$DEST" && python3 server.py --set-password)
+fi
+
+if ! command -v pihole >/dev/null 2>&1; then
+  read -rp "Install the Pi-hole ad blocker too? [y/N] " ADS
+  if [ "${ADS,,}" = "y" ]; then
+    echo "==> Installing Pi-hole. On each blue screen press Enter to keep the default."
+    # Download fully over HTTPS first, so a dropped connection cannot run half a script.
+    PH="$(mktemp)"
+    curl -fsSL https://install.pi-hole.net -o "$PH"
+    sudo bash "$PH"
+    rm -f "$PH"
+  fi
+fi
+if command -v pihole >/dev/null 2>&1 && [ ! -f "$DEST/pihole.key" ]; then
+  echo "==> Choose a password for the ad blocker's own web page (Pi-hole)"
+  read -rsp "Ad blocker password: " PHPW; echo
+  sudo pihole setpassword "$PHPW" >/dev/null
+  printf '%s' "$PHPW" | (cd "$DEST" && python3 server.py --link-pihole)  # via stdin, not argv
+  unset PHPW
 fi
 
 sudo systemctl daemon-reload

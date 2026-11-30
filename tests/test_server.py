@@ -107,6 +107,39 @@ class Health(unittest.TestCase):
         self.assertEqual(server.parse_smart(j)["verdict"], "failing")
 
 
+class Ads(unittest.TestCase):
+    def test_stats_and_relogin(self):
+        replies = {
+            "/stats/summary": {"queries": {"total": 100, "blocked": 25, "percent_blocked": 25.0},
+                               "clients": {"active": 4}, "gravity": {"domains_being_blocked": 9000}},
+            "/dns/blocking": {"blocking": "enabled", "timer": None},
+            "/stats/top_domains?blocked=true&count=5": {"domains": [{"domain": "ads.x", "count": 7}]},
+        }
+        calls = []
+
+        class Fake(server.PiHole):
+            installed = staticmethod(lambda: True)
+
+            def _req(self, method, path, body=None):
+                calls.append(path)
+                if path == "/auth":
+                    return {"session": {"valid": True, "sid": "s1"}}
+                return replies[path]
+
+        with tempfile.TemporaryDirectory() as d:
+            old = server.PIHOLE_KEY
+            server.PIHOLE_KEY = Path(d) / "k"
+            try:
+                self.assertEqual(Fake().stats(), {"installed": True, "linked": False})
+                server.PIHOLE_KEY.write_text("pw")
+                s = Fake().stats()
+            finally:
+                server.PIHOLE_KEY = old
+        self.assertEqual((s["blocked"], s["percent"], s["clients"], s["enabled"]), (25, 25.0, 4, True))
+        self.assertEqual(s["top"], [{"domain": "ads.x", "count": 7}])
+        self.assertEqual(calls.count("/auth"), 1)  # one login, then the session is reused
+
+
 class Throttle(unittest.TestCase):
     def test_decode(self):
         self.assertEqual(server.decode_throttled("throttled=0x0"), {"now": [], "since_boot": []})

@@ -20,6 +20,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +36,8 @@ BACKUP_DIR = Path(os.environ.get("DASH_BACKUP_DIR", os.path.join(DISK, "iPhone B
 PASS_FILE = ROOT / "password.hash"
 SECRET_FILE = ROOT / "secret.key"
 HISTORY_FILE = ROOT / "history.json"
+PIHOLE_KEY = ROOT / "pihole.key"
+PIHOLE_API = os.environ.get("DASH_PIHOLE_API", "http://127.0.0.1/api")
 TRASH = ".dashboard-trash"  # deletes go here first; nothing is erased by one tap
 DEMO = os.environ.get("DASH_DEMO") == "1"  # fake stats, no system commands: try the UI on any PC
 SESSION_DAYS = 30
@@ -522,6 +526,86 @@ class Updater:
             self.running, self.ok, self.finished = False, ok, int(time.time())
 
 
+# ---------------------------------------------------------------- ad blocker (Pi-hole v6) and devices
+
+class PiHole:
+    """Talks to Pi-hole's local REST API; keeps one session and logs in again when it expires."""
+
+    def __init__(self):
+        self.sid, self.mu = None, threading.Lock()
+
+    @staticmethod
+    def installed():
+        return os.path.exists("/usr/local/bin/pihole") or shutil.which("pihole") is not None
+
+    def _req(self, method, path, body=None):
+        headers = {"Content-Type": "application/json"}
+        if self.sid:
+            headers["X-FTL-SID"] = self.sid
+        req = urllib.request.Request(PIHOLE_API + path, method=method, headers=headers,
+                                     data=json.dumps(body).encode() if body is not None else None)
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read() or b"{}")
+
+    def _login(self):
+        self.sid = None
+        s = self._req("POST", "/auth", {"password": read(PIHOLE_KEY).strip()}).get("session") or {}
+        if not s.get("valid"):
+            raise PermissionError("Ad blocker password is wrong. Run install.sh again to relink it.")
+        self.sid = s.get("sid")
+
+    def call(self, method, path, body=None):
+        with self.mu:
+            try:
+                if not self.sid:
+                    self._login()
+                return self._req(method, path, body)
+            except urllib.error.HTTPError as e:
+                if e.code != 401:
+                    raise
+                self._login()  # session expired
+                return self._req(method, path, body)
+
+    def stats(self):
+        if not self.installed():
+            return {"installed": False}
+        if not PIHOLE_KEY.exists():
+            return {"installed": True, "linked": False}
+        try:
+            s = self.call("GET", "/stats/summary")
+            b = self.call("GET", "/dns/blocking")
+            top = self.call("GET", "/stats/top_domains?blocked=true&count=5")
+        except (OSError, ValueError, PermissionError) as e:
+            return {"installed": True, "linked": True, "error": str(getattr(e, "reason", e))}
+        q, c, g = s.get("queries") or {}, s.get("clients") or {}, s.get("gravity") or {}
+        return {
+            "installed": True, "linked": True,
+            "enabled": b.get("blocking") == "enabled", "timer": b.get("timer"),
+            "queries": q.get("total"), "blocked": q.get("blocked"), "percent": q.get("percent_blocked"),
+            "clients": c.get("active"), "domains": g.get("domains_being_blocked"),
+            "top": [{"domain": d.get("domain"), "count": d.get("count")} for d in top.get("domains") or []],
+        }
+
+    def set_blocking(self, on, timer=None):
+        self.call("POST", "/dns/blocking", {"blocking": on, "timer": timer})
+
+
+DEMO_ADS = {"installed": True, "linked": True, "enabled": True, "timer": None, "queries": 18432, "blocked": 4211,
+            "percent": 22.8, "clients": 7, "domains": 1_243_811,
+            "top": [{"domain": "ads.example-tracker.com", "count": 812}, {"domain": "telemetry.example.net", "count": 455},
+                    {"domain": "pixel.example-ads.io", "count": 301}]}
+
+
+def disk_clients():
+    """IP addresses that have the hard disk open over Samba right now."""
+    out = run(["sudo", "-n", "/usr/bin/smbstatus", "--json"], timeout=6)
+    try:
+        sessions = (json.loads(out).get("sessions") or {}).values()
+    except (json.JSONDecodeError, AttributeError):
+        return None
+    return sorted({s.get("remote_machine") for s in sessions if s.get("remote_machine")})
+
+
 class Stats:
     def __init__(self):
         self.mu = threading.Lock()
@@ -538,6 +622,9 @@ class Stats:
         self.health = Background((lambda: demo_health) if DEMO else smart, 1800, {"available": False, "reason": "Checking…"})
         self.services = Cached(services, 5)
         self.updates = Updater()
+        self.pihole = PiHole()
+        self.ads = Background((lambda: dict(DEMO_ADS)) if DEMO else self.pihole.stats, 10, {"installed": False})
+        self.disk_clients = Background((lambda: ["192.168.31.122", "100.90.1.2"]) if DEMO else disk_clients, 10)
 
     def rates(self):
         with self.mu:
@@ -558,7 +645,8 @@ class Stats:
 
     def snapshot(self):
         base = demo_snapshot(self) if DEMO else self.live()
-        base.update(health=self.health(), services=self.services(), updates=self.updates.status())
+        base.update(health=self.health(), services=self.services(), updates=self.updates.status(),
+                    ads=self.ads(), disk_clients=self.disk_clients())
         return base
 
     def live(self):
@@ -831,6 +919,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def action(self):
         name = (self.read_json() or {}).get("action")
+        if name in ("adblock_on", "adblock_off", "adblock_pause"):
+            return self.adblock(name)
         if name not in ACTIONS:
             return self.send_json({"error": "unknown action"}, 400)
         cmd = ACTIONS[name]
@@ -847,6 +937,18 @@ class Handler(BaseHTTPRequestHandler):
         if res.returncode != 0:
             return self.send_json({"error": res.stderr.strip() or "command failed"}, 500)
         self.send_json({"ok": True, "action": name, "share_on": service_active("smbd")})
+
+    def adblock(self, name):
+        on, timer = name == "adblock_on", (300 if name == "adblock_pause" else None)
+        try:
+            if DEMO:
+                DEMO_ADS.update(enabled=on, timer=timer)
+            else:
+                self.app.stats.pihole.set_blocking(on, timer)
+        except (OSError, ValueError, PermissionError) as e:
+            return self.send_json({"error": str(getattr(e, "reason", e))}, 502)
+        self.app.stats.ads.refresh()
+        self.send_json({"ok": True, "enabled": on, "timer": timer})
 
     def upload(self):
         q = parse_qs(urlparse(self.path).query, keep_blank_values=True)  # dir="" means the disk root
@@ -918,6 +1020,9 @@ def set_password():
 def main():
     if "--set-password" in sys.argv:
         return set_password()
+    if "--link-pihole" in sys.argv:  # password arrives on stdin, never on the command line
+        write_private(PIHOLE_KEY, sys.stdin.read().strip())
+        return print("Ad blocker linked to the dashboard.")
     Handler.app = App()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     srv.daemon_threads = True

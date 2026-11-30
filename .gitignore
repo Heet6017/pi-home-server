@@ -1,6 +1,7 @@
 password.hash
 secret.key
 history.json
+pihole.key
 __pycache__/
 *.pyc
 demo-data/
