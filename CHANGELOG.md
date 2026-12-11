@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (2026-12-12)
+
+- New [homelab report](docs/HOMELAB-REPORT-2026-12.md) for the 11–12 December setup session
+- Immich added for iPhone photo and video backup, with its library on `/mnt/hdd/Immich`
+- Prometheus, Node Exporter and Grafana added; the dashboard gets a Metrics tab with live readings and history
+- Scheduled SMART check for drive health and temperature
+- Coolify confirmed running for future website deployments (publishing on hold)
+
 ## 1.1.0 (2026-11-30)
 
 - Project renamed to **Pi Home Server**: the server build comes first, the dashboard second
