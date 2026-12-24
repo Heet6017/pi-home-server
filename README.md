@@ -15,7 +15,7 @@ Network drive · iPhone photo backup · ad blocking for every device · secure a
 ![Pi-hole](https://img.shields.io/badge/Pi--hole-ad%20blocking-B57CFF.svg)
 ![Tailscale](https://img.shields.io/badge/Tailscale-remote%20access-4A5268.svg)
 
-<img src="docs/images/install-wall.webp" alt="The finished server: a ventilated box on the wall next to the router" width="70%">
+<img src="docs/images/enclosure-printed-front.webp" alt="The finished server: a 3D-printed white and grey enclosure on the wall, labelled Home Pi-Server" width="70%">
 
 </div>
 
@@ -50,12 +50,12 @@ All of it runs on a Pi that draws about 5 W.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/hardware-pi4-and-disk.jpg" alt="Raspberry Pi 4 in its case next to a red 1 TB USB hard disk"><br><sub>Raspberry Pi 4 Model B and the 1 TB 2.5" disk</sub></td>
-<td width="50%"><img src="docs/images/enclosure-inside.webp" alt="Disk taped inside the enclosure with the official power supply beside it"><br><sub>Disk fixed inside the box; official 5V 3A supply</sub></td>
+<td width="50%"><img src="docs/images/enclosure-printed-open.webp" alt="Inside the 3D-printed enclosure: red 1 TB disk strapped on the left, Raspberry Pi 4 with a dual-fan heatsink on the right"><br><sub>Lid off: disk held by two elastic straps, Pi 4 with a dual-fan heatsink held by a zip tie</sub></td>
+<td width="50%"><img src="docs/images/enclosure-printed-side.webp" alt="The closed 3D-printed enclosure hanging on the wall, seen from an angle"><br><sub>Lid on: vents over the fans, Ethernet and USB out the top, power in from the right</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/enclosure-top.webp" alt="Ventilated plastic enclosure"><br><sub>Ventilation holes on every side</sub></td>
-<td><img src="docs/images/enclosure-side.webp" alt="Side view of the stacked disk and Pi"><br><sub>Disk at the bottom, Pi on top, cables out the side</sub></td>
+<td><img src="docs/images/hardware-pi4-and-disk.jpg" alt="Raspberry Pi 4 in its case next to a red 1 TB USB hard disk"><br><sub>Raspberry Pi 4 Model B and the 1 TB 2.5" disk</sub></td>
+<td><img src="docs/images/install-wall.webp" alt="The first version: a plastic box with drilled holes on the wall next to the router"><br><sub>Where it started: a plastic box with drilled holes</sub></td>
 </tr>
 </table>
 
@@ -66,7 +66,7 @@ All of it runs on a Pi that draws about 5 W.
 | 2.5" USB hard disk, 1 TB | Powered by the Pi; existing data kept (NTFS) |
 | microSD card, 16 GB | OS only. Data lives on the disk |
 | Ethernet cable to the router | 3–8× faster than Pi 4 Wi-Fi |
-| Plastic box with drilled holes | Airflow, and keeps the Pi off bare metal |
+| 3D-printed enclosure with a sliding lid | Holds the disk and Pi together with airflow. A plastic box with drilled holes also works |
 
 ## How it fits together
 

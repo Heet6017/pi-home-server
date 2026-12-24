@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 (2026-12-24)
+
+- New 3D-printed wall enclosure: sliding lid, vents over the fans, strapped-in disk. Photos added to the README
+
 ## 1.2.0 (2026-12-12)
 
 - New [homelab report](docs/HOMELAB-REPORT-2026-12.md) for the 11–12 December setup session
