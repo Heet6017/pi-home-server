@@ -133,7 +133,7 @@ The full guide, with every command, a check after each step, and the problems we
 
 **Your own streaming shelf.** Put videos in `Movies/` and play them from the dashboard's **Files** tab, or from VLC on any device over SMB.
 
-**Now running too:** [Immich](https://immich.app) for automatic iPhone photo and video backup, Prometheus and Grafana for monitoring (Metrics tab in the dashboard), and Coolify for future website deployments. See the [December 2026 homelab report](docs/HOMELAB-REPORT-2026-12.md).
+**Now running too:** [Immich](https://immich.app) for automatic iPhone photo and video backup, Prometheus and Grafana for monitoring (Metrics tab in the dashboard), and Coolify for future website deployments. Setup files and steps are in [homelab/](homelab/README.md); the story is in the [December 2026 homelab report](docs/HOMELAB-REPORT-2026-12.md).
 
 **What's next on this Pi:** [Jellyfin](https://jellyfin.org) for a Netflix-style media library, [Home Assistant](https://www.home-assistant.io) for smart-home control.
 
@@ -158,6 +158,10 @@ dashboard/
   web/              the dashboard page and icons
   install.sh        installs the dashboard, sudoers rules and optional Pi-hole
   tests/            unit tests
+homelab/
+  immich/           iPhone photo backup (Docker)
+  monitoring/       Prometheus, Grafana, Node Exporter and disk health check
+  move-docker-to-hdd.sh
 ```
 
 ## Contributing

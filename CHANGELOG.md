@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2026-12-24)
+
+- Dashboard: Metrics tab with live readings, service status and 6-hour to 7-day graphs
+- Dashboard: sleep timer that stops Docker and the file share and slows the CPU at set hours
+- New `homelab/` folder: setup files for Immich, Prometheus, Grafana, Node Exporter and the disk health timer
+- Script to move Docker's data from the SD card to the hard disk
+
 ## 1.2.1 (2026-12-24)
 
 - New 3D-printed wall enclosure: sliding lid, vents over the fans, strapped-in disk. Photos added to the README

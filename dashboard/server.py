@@ -9,6 +9,7 @@ import getpass
 import hashlib
 import hmac
 import json
+import math
 import mimetypes
 import os
 import random
@@ -26,7 +27,7 @@ from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -737,7 +738,167 @@ ACTIONS = {
 }
 DELAYED = {"reboot", "shutdown", "restart_pi-dashboard"}  # answer the browser first, then go down
 
+# ---------------------------------------------------------------- sleep schedule
+# A Pi 4 cannot power itself back on, so "off" = sleep: Docker/Coolify and the file share
+# stop and the CPU drops to its lowest speed. Pi-hole DNS and this dashboard keep running.
+SCHEDULE_FILE = ROOT / "schedule.json"
+GOVERNOR = "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+SLEEP_CMDS = [["sudo", "-n", "systemctl", "stop", "docker.socket", "docker", "containerd"],
+              ["sudo", "-n", "systemctl", "stop", "smbd"]]
+WAKE_CMDS = [["sudo", "-n", "systemctl", "start", "containerd", "docker"],
+             ["sudo", "-n", "systemctl", "start", "smbd"]]
+
+
+def parse_hhmm(s):
+    """'23:05' -> minutes since midnight; ValueError for anything else."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(s))
+    if not m or int(m[1]) > 23 or int(m[2]) > 59:
+        raise ValueError("Time must look like 23:00")
+    return int(m[1]) * 60 + int(m[2])
+
+
+def in_sleep_window(now_min, off, on):
+    """True when now is in [off, on). The window may cross midnight (23:00 -> 07:00)."""
+    if off == on:
+        return False
+    return off <= now_min < on if off < on else (now_min >= off or now_min < on)
+
+
+class Schedule:
+    def __init__(self, path=SCHEDULE_FILE):
+        self.path = path
+        self.cfg = {"enabled": False, "off": "23:00", "on": "07:00"}
+        try:
+            self.cfg.update(json.loads(path.read_text()))
+        except (OSError, ValueError):
+            pass
+        self.state, self.error, self.since = None, None, None  # state as last applied
+        self.lock = threading.Lock()
+        self.kick = threading.Event()
+
+    def set(self, enabled, off, on):
+        if parse_hhmm(off) == parse_hhmm(on):
+            raise ValueError("Off and on times must be different")
+        with self.lock:
+            self.cfg = {"enabled": bool(enabled), "off": off, "on": on}
+            self.path.write_text(json.dumps(self.cfg))
+        self.kick.set()  # apply now, not at the next 30 s tick
+
+    def wanted(self, now=None):
+        t = now or datetime.now()
+        if self.cfg["enabled"] and in_sleep_window(t.hour * 60 + t.minute, parse_hhmm(self.cfg["off"]), parse_hhmm(self.cfg["on"])):
+            return "sleeping"
+        return "awake"
+
+    def tick(self):
+        with self.lock:
+            want = self.wanted()
+            if self.state is None and not self.cfg["enabled"]:
+                self.state = want  # timer never on: leave Docker, Samba and the CPU alone
+            if want == self.state:
+                return
+            errs = []
+            if not DEMO:
+                for cmd in SLEEP_CMDS if want == "sleeping" else WAKE_CMDS:
+                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+                    if r.returncode:
+                        errs.append(r.stderr.strip() or "failed: " + " ".join(cmd[2:]))
+                r = subprocess.run(["sudo", "-n", "tee", GOVERNOR], input="powersave" if want == "sleeping" else "ondemand",
+                                   capture_output=True, text=True, timeout=10)
+                if r.returncode:
+                    errs.append(r.stderr.strip() or "could not set CPU speed")
+            self.state, self.error, self.since = want, "; ".join(errs) or None, time.time()
+
+    def loop(self):
+        while True:
+            try:
+                self.tick()
+            except Exception as e:  # keep the loop alive; the error shows on the dashboard
+                self.error = str(e)
+            self.kick.wait(30)
+            self.kick.clear()
+
+    def status(self):
+        return {**self.cfg, "state": self.state, "error": self.error, "since": self.since}
+
 # ---------------------------------------------------------------- http
+
+
+MONITOR_METRICS = {
+    "cpu": '100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))',
+    "temp": 'max(node_thermal_zone_temp{type="cpu-thermal"})',
+    "memory": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+    "disk": 'node_filesystem_avail_bytes{mountpoint="/mnt/hdd"}',
+    "system": 'node_filesystem_avail_bytes{mountpoint="/"}',
+    "docker": 'node_filesystem_avail_bytes{mountpoint="/mnt/docker-data"}',
+    "read": 'sum(rate(node_disk_read_bytes_total{device="sda"}[5m]))',
+    "write": 'sum(rate(node_disk_written_bytes_total{device="sda"}[5m]))',
+    "receive": 'sum(rate(node_network_receive_bytes_total{device=~"eth0|wlan0"}[5m]))',
+    "send": 'sum(rate(node_network_transmit_bytes_total{device=~"eth0|wlan0"}[5m]))',
+    "drive_temp": "homelab_disk_smart_temperature_celsius",
+    "smart": "homelab_disk_smart_healthy",
+    "exporter": 'up{job="raspberry-pi"}',
+    "backup": "homelab_backup_last_success_unixtime",
+}
+MONITOR_RANGES = {"6h": (21600, 120), "24h": (86400, 300), "7d": (604800, 1800)}
+HISTORY_METRICS = set(MONITOR_METRICS) - {"smart", "exporter", "backup"}
+
+
+def monitor_query(expression, period=None):
+    params = {"query": expression}
+    endpoint = "query"
+    if period:
+        duration, step = period
+        now = int(time.time())
+        params.update(start=now - duration, end=now, step=step)
+        endpoint = "query_range"
+    with urllib.request.urlopen(
+        f"http://127.0.0.1:9090/api/v1/{endpoint}?{urlencode(params)}", timeout=2
+    ) as response:
+        data = json.load(response)
+    if data["status"] != "success":
+        raise ValueError("Prometheus query failed")
+    rows = data["data"]["result"]
+    return rows[0].get("values" if period else "value", []) if rows else []
+
+
+def monitor_number(value):
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def service_http_ok(url):
+    try:
+        with urllib.request.urlopen(url, timeout=2) as response:
+            return response.status == 200
+    except (OSError, ValueError):
+        return False
+
+
+def monitoring_snapshot(tailnet_ip):
+    values = {}
+    prometheus = service_http_ok("http://127.0.0.1:9090/-/ready")
+    if prometheus:
+        for key, expression in MONITOR_METRICS.items():
+            try:
+                sample = monitor_query(expression)
+                values[key] = monitor_number(sample[1]) if sample else None
+            except (OSError, ValueError, KeyError, IndexError):
+                values[key] = None
+    address = tailnet_ip if re.fullmatch(r"100(?:\.\d{1,3}){3}", tailnet_ip or "") else None
+    immich = f"http://{address}:2283" if address else None
+    return {
+        "available": prometheus,
+        "time": int(time.time()),
+        "metrics": values,
+        "immich_url": immich,
+        "services": {
+            "immich": service_http_ok(immich + "/api/server/ping") if immich else None,
+            "coolify": service_http_ok("http://127.0.0.1:8000/login"),
+            "prometheus": prometheus,
+            "exporter": values.get("exporter") == 1 if values.get("exporter") is not None else None,
+        },
+    }
 
 
 class App:
@@ -745,7 +906,11 @@ class App:
         load_secret()
         self.limiter = LoginLimiter()
         self.stats = Stats()
+        self.monitor = Background(lambda: monitoring_snapshot(self.stats.ts().get("ip")), 30,
+                                  {"available": False, "metrics": {}, "services": {}})
         self.history = History(HISTORY_FILE)
+        self.schedule = Schedule()
+        threading.Thread(target=self.schedule.loop, daemon=True).start()
         if DEMO:
             self.history.points = demo_history()
         else:
@@ -825,6 +990,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(self.app.stats.snapshot())
         elif path == "/api/history":
             self.send_json(self.app.history.get())
+        elif path == "/api/monitoring":
+            self.send_json(self.app.monitor())
+        elif path == "/api/monitoring/history":
+            q = parse_qs(urlparse(self.path).query)
+            metric = q.get("metric", ["cpu"])[0]
+            period = MONITOR_RANGES.get(q.get("range", ["24h"])[0])
+            if metric not in HISTORY_METRICS or period is None:
+                return self.send_json({"error": "Unknown metric or range"}, 400)
+            try:
+                points = [[t, monitor_number(v)] for t, v in monitor_query(MONITOR_METRICS[metric], period)]
+            except (OSError, ValueError, KeyError):
+                return self.send_json({"error": "History unavailable"}, 503)
+            self.send_json({"points": points, "duration": period[0], "step": period[1]})
+        elif path == "/api/schedule":
+            self.send_json(self.app.schedule.status())
         elif path == "/api/updates":
             u = self.app.stats.updates
             self.send_json({**u.status(), "log": list(u.log)[-60:]})
@@ -901,6 +1081,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "path": fs_op(b.get("op"), b.get("path", ""), str(b.get("name", "")))})
             except (ValueError, OSError) as e:
                 return self.send_json({"error": str(e)}, 400)
+        if path == "/api/schedule":
+            b = self.read_json() or {}
+            try:
+                self.app.schedule.set(b.get("enabled"), str(b.get("off", "")), str(b.get("on", "")))
+            except (ValueError, OSError) as e:
+                return self.send_json({"error": str(e)}, 400)
+            return self.send_json({"ok": True, **self.app.schedule.status()})
         if path == "/api/update":
             started = self.app.stats.updates.start()
             return self.send_json({"ok": started, "error": None if started else "An update is already running"})

@@ -23,6 +23,8 @@ One Python file, zero dependencies, works on phone, tablet and PC.
 | 👥 **Connected devices** | Who has the disk open (Samba), ad-blocker clients, Tailscale devices online |
 | 📱 **iPhone backup** | Photos and videos from Safari into `iPhone Backup/<year>/<month>/`, duplicates skipped |
 | 🗂️ **File browser** | Browse, stream video with seeking, download, upload, new folder, rename, delete to a safe trash folder |
+| 📉 **Metrics** | CPU, memory, storage, disk health, network and service status, with 6-hour to 7-day graphs. Needs the [monitoring add-on](../homelab/README.md) |
+| 🌙 **Sleep timer** | At a set time, Docker and the file share stop and the CPU slows down; ad blocking and the dashboard keep running |
 | ⚡ **System** | File-server ON/OFF, restart Samba/Tailscale/SSH/dashboard, software updates with a live log, hold-to-confirm restart and shutdown |
 
 <div align="center">
@@ -67,7 +69,7 @@ Change the password: `cd /opt/pi-dashboard && python3 server.py --set-password`.
 ## Security
 
 - **Login:** PBKDF2-SHA256 password hash; signed `HttpOnly`, `SameSite=Strict` cookie (30 days). Changing the password logs out every device. 5 wrong tries lock that IP for a minute.
-- **Least privilege:** runs as your user. `/etc/sudoers.d/pi-dashboard` allows only exact commands: start/stop/restart of named services, reboot, poweroff, read-only `smartctl`, `apt-get update` and `-y upgrade`, `smbstatus --json`.
+- **Least privilege:** runs as your user. `/etc/sudoers.d/pi-dashboard` allows only exact commands: start/stop/restart of named services, reboot, poweroff, start/stop of Docker and the CPU speed setting (sleep timer), read-only `smartctl`, `apt-get update` and `-y upgrade`, `smbstatus --json`.
 - **Files:** every path is confined to the disk. Uploads land as `.part` and are renamed only when complete. Deletes go to `.dashboard-trash`. Only images, video, audio, PDF and text open inline; everything else downloads with `nosniff` and a sandbox CSP.
 - **Requests:** state-changing calls need a custom header that cross-site pages can't send.
 - **Transport:** plain HTTP. Over Tailscale it is encrypted; on home Wi-Fi it is not. **Never** forward port 8080 to the internet.
@@ -93,6 +95,9 @@ All endpoints except `/api/session` and `/api/login` need the session cookie; `P
 | `POST` | `/api/upload?name=&mtime=&dir=` | Raw file body; no `dir` = phone backup folders |
 | `POST` | `/api/fs` | `{op: mkdir\|rename\|trash, path, name}` |
 | `POST` | `/api/action` | `{action}`: `share_on/off`, `restart_<service>`, `reboot`, `shutdown`, `adblock_on/off/pause` |
+| `GET` | `/api/monitoring` | Latest metrics and service status from Prometheus |
+| `GET` | `/api/monitoring/history?metric=&range=` | Graph points; range `6h`, `24h` or `7d` |
+| `GET` `POST` | `/api/schedule` | Sleep timer: `{enabled, off, on}` |
 | `POST` | `/api/update` · `GET /api/updates` | Start apt upgrade · status and log |
 
 ## Development
@@ -122,7 +127,7 @@ Add `?static=1` to the URL to freeze animations (used for screenshots).
 | Exaggerated feedback | wrong password shakes; confetti when a backup finishes; numbers pop when they change |
 | Solid drawing | shaded 3D status orb with a cast shadow |
 | Fitts's law / big hit areas | bottom tab bar in thumb reach, 52 px+ targets, invisible padding on main controls |
-| Hick's law | five sections, one main action per card |
+| Hick's law | six sections, one main action per card |
 | Miller's law | at most seven cards per view |
 | Doherty threshold | switches move instantly; the server answers after |
 | Postel's law | any file name is accepted and cleaned; password spaces are trimmed |

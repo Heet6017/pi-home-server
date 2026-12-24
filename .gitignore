@@ -5,3 +5,7 @@ pihole.key
 __pycache__/
 *.pyc
 demo-data/
+schedule.json
+.env
+homelab/monitoring/secrets/
+homelab/monitoring/textfile/

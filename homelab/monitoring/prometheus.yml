@@ -1,0 +1,14 @@
+global:
+  scrape_interval: 30s
+storage:
+  tsdb:
+    retention:
+      time: 14d
+      size: 768MB
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['127.0.0.1:9090']
+  - job_name: raspberry-pi
+    static_configs:
+      - targets: ['127.0.0.1:9100']

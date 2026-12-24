@@ -1,0 +1,14 @@
+services:
+  immich-server:
+    ports: !override
+      - "${TAILSCALE_IP:?Tailscale IPv4 required}:2283:2283"
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      start_period: 180s
+  database:
+    environment:
+      DB_STORAGE_TYPE: HDD

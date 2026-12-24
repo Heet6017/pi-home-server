@@ -1,0 +1,9 @@
+[Unit]
+Description=Export SMART health for the homelab hard drive
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=pi
+Environment=DISK_UUID=<disk-uuid>
+ExecStart=/usr/bin/python3 /opt/pi-homelab/monitoring/smart_metrics.py

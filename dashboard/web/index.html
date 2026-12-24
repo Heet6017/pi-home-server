@@ -60,7 +60,7 @@ main{padding:4px 16px calc(110px + var(--safe-b));max-width:1240px;width:100%;ma
 
 /* bottom tab bar on phones (thumb zone), side rail on big screens */
 nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));transform:translateX(-50%);
-  display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;width:min(540px,calc(100% - 16px));
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px;width:min(590px,calc(100% - 16px));
   background:rgba(16,20,34,.78);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
   border:1px solid var(--line);border-radius:26px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 .tab{position:relative;z-index:1;min-height:58px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
@@ -216,6 +216,11 @@ nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));tr
 .hold.danger .bar-c{stroke:var(--red)} .hold.warn .bar-c{stroke:var(--amber)}
 .hold .ico{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)}
 .note{font-size:13px;color:var(--muted);max-width:520px}
+.sleep-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.sleep-row label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);flex:1;min-width:130px}
+.sleep-row input[type=time]{min-height:52px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:var(--text);font:inherit;font-size:17px;color-scheme:dark}
+.sleep-row .sleep-en{flex-direction:row;align-items:center;min-height:52px;color:var(--text);font-size:15px}
+.sleep-en input{width:22px;height:22px;accent-color:var(--teal)}
 
 /* ---------- files */
 .fb-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
@@ -266,6 +271,10 @@ nav.tabs{position:fixed;z-index:30;left:50%;bottom:calc(12px + var(--safe-b));tr
 .hist{width:100%;height:150px;margin-top:12px;display:block}
 .hist .line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
 .hist .area{opacity:.15}
+.monitor-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.monitor-controls select{border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--text);padding:8px 10px;font:inherit}
+.monitor-footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;margin-top:12px}
+.monitor-link{color:var(--teal);text-decoration:underline;text-underline-offset:3px}
 .svc{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
 .svc li{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--surface-2)}
 .svc li span.n{flex:1}
@@ -348,6 +357,8 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
     <span class="tab-pill" id="pill"></span>
     <button class="tab" role="tab" data-view="overview" aria-selected="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Overview</button>
+    <button class="tab" role="tab" data-view="monitoring" aria-selected="false" aria-controls="view-monitoring">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16h18M6 14l4-5 4 3 6-6"/></svg>Metrics</button>
     <button class="tab" role="tab" data-view="network" aria-selected="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M1.5 9a15 15 0 0 1 21 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></svg>Network</button>
     <button class="tab" role="tab" data-view="backup" aria-selected="false">
@@ -449,6 +460,54 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
             </div>
             <svg class="hist" id="hist" viewBox="0 0 600 150" preserveAspectRatio="none"><path class="area"/><path class="line"/></svg>
             <div class="legend" id="histLegend"><span class="muted">Collecting… one point every minute</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-monitoring" role="tabpanel" aria-label="Monitoring">
+        <div class="section-title"><h2>Server monitoring</h2><span class="muted" id="monUpdated" role="status">Connecting…</span></div>
+        <div class="grid">
+          <div class="card span-2">
+            <div class="row between monitor-controls">
+              <h3>Metric history</h3>
+              <div class="monitor-controls">
+                <select id="monMetric" aria-label="Metric">
+                  <option value="cpu">CPU load</option><option value="temp">CPU temperature</option>
+                  <option value="memory">RAM usage</option><option value="disk">Hard disk free</option>
+                  <option value="system">System disk free</option><option value="docker">Docker storage free</option>
+                  <option value="read">Hard disk read speed</option><option value="write">Hard disk write speed</option>
+                  <option value="receive">Network receive</option><option value="send">Network send</option>
+                  <option value="drive_temp">Hard disk temperature</option>
+                </select>
+                <select id="monRange" aria-label="Time range">
+                  <option value="6h">6 hours</option><option value="24h" selected>24 hours</option><option value="7d">7 days</option>
+                </select>
+              </div>
+            </div>
+            <svg class="hist" id="monChart" viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true"><path class="line" stroke="var(--teal)"/></svg>
+            <div class="legend" id="monLegend" role="status"><span class="muted">Loading history…</span></div>
+          </div>
+          <div class="card">
+            <h3>CPU and memory</h3>
+            <dl class="kv"><dt>CPU load</dt><dd id="mon-cpu">–</dd><dt>CPU temperature</dt><dd id="mon-temp">–</dd><dt>RAM used</dt><dd id="mon-memory">–</dd></dl>
+          </div>
+          <div class="card">
+            <h3>Storage</h3>
+            <dl class="kv"><dt>Hard disk free</dt><dd id="mon-disk">–</dd><dt>System disk free</dt><dd id="mon-system">–</dd><dt>Docker storage free</dt><dd id="mon-docker">–</dd><dt>Read speed</dt><dd id="mon-read">–</dd><dt>Write speed</dt><dd id="mon-write">–</dd></dl>
+          </div>
+          <div class="card">
+            <h3>Disk health and backup</h3>
+            <dl class="kv"><dt>SMART status</dt><dd id="mon-smart">–</dd><dt>Disk temperature</dt><dd id="mon-drive_temp">–</dd><dt>Last separate backup</dt><dd id="mon-backup">–</dd></dl>
+          </div>
+          <div class="card">
+            <h3>Network</h3>
+            <dl class="kv"><dt>Receive</dt><dd id="mon-receive">–</dd><dt>Send</dt><dd id="mon-send">–</dd></dl>
+            <div class="monitor-footer"><span class="muted">Ethernet + Wi-Fi</span><button class="monitor-link" type="button" id="monNetwork">Network details</button></div>
+          </div>
+          <div class="card">
+            <h3>Service status</h3>
+            <dl class="kv"><dt>Immich</dt><dd id="mon-immich">–</dd><dt>Coolify</dt><dd id="mon-coolify">–</dd><dt>Prometheus</dt><dd id="mon-prometheus">–</dd><dt>Node Exporter</dt><dd id="mon-exporter">–</dd></dl>
+            <div class="monitor-footer"><a class="monitor-link hidden" id="monImmichLink" target="_blank" rel="noopener noreferrer">Open Immich via Tailscale ↗</a></div>
           </div>
         </div>
       </section>
@@ -601,7 +660,18 @@ body.crt .app{animation:crt 900ms var(--ease-in-out) forwards;transform-origin:5
             <button class="cta" id="updBtn" style="width:100%">Update now</button>
             <pre class="log hidden" id="updLog"></pre>
           </div>
-          <div class="card span-2" style="--i:4">
+          <div class="card span-2" style="--i:4" id="sleepCard">
+            <div class="row between"><h3>Sleep timer</h3><span class="chip" id="sleepChip">–</span></div>
+            <p class="note" style="margin:10px 0 14px">At sleep time, Coolify and the file share stop and the CPU slows down so the Pi runs cool. At wake time they start again. Ad blocking and this dashboard keep working all night.</p>
+            <div class="sleep-row">
+              <label>Sleep at<input type="time" id="sleepOff" value="23:00"></label>
+              <label>Wake at<input type="time" id="sleepOn" value="07:00"></label>
+              <label class="sleep-en"><input type="checkbox" id="sleepEn"> Timer on</label>
+            </div>
+            <button class="cta" id="sleepSave" style="width:100%;margin-top:14px">Save</button>
+            <p class="muted" id="sleepMsg" style="font-size:13px;margin-top:10px"></p>
+          </div>
+          <div class="card span-2" style="--i:5">
             <h3 style="margin-bottom:14px">Whole Raspberry Pi — press and hold</h3>
             <div class="hold-row">
               <button class="hold warn" id="holdReboot" data-action="reboot">
@@ -698,8 +768,9 @@ function showLogin(hasPw) {
 }
 function showApp() {
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
-  movePill(); poll(); loadHistory();
+  movePill(); poll(); loadHistory(); loadSleep();
   if ($("#view-files").classList.contains("active")) loadDir();
+  if ($("#view-monitoring").classList.contains("active")) refreshMonitoring();
 }
 $("#loginForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -734,6 +805,8 @@ function showView(name, push = true) {
   if (!$("#app").classList.contains("hidden")) {
     if (name === "files") loadDir();
     if (name === "overview") loadHistory();
+    if (name === "power") loadSleep();
+    if (name === "monitoring") refreshMonitoring();
   }
 }
 $$(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
@@ -1107,6 +1180,27 @@ async function watchUpdate() {
   updTimer = 0;
 }
 
+// ------------------------------------------------ sleep timer
+function renderSleep(s) {
+  if (!s || !s.off) return;
+  if (!renderSleep.filled) { $("#sleepOff").value = s.off; $("#sleepOn").value = s.on; $("#sleepEn").checked = s.enabled; renderSleep.filled = true; }
+  setText("sleepChip", !s.enabled ? "Timer off" : s.state === "sleeping" ? "Sleeping now" : "Awake");
+  setText("sleepMsg", s.error ? "Problem: " + s.error
+    : s.enabled ? `Sleeps every day at ${s.off} and wakes at ${s.on} (Pi time).` : "Timer is off. The Pi stays fully on.");
+}
+async function loadSleep() { try { renderSleep(await (await api("/api/schedule")).json()); } catch {} }
+$("#sleepSave").addEventListener("click", async () => {
+  const btn = $("#sleepSave"); btn.disabled = true;
+  try {
+    const r = await api("/api/schedule", { method: "POST", body: JSON.stringify({ enabled: $("#sleepEn").checked, off: $("#sleepOff").value, on: $("#sleepOn").value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return toast(j.error || "Could not save", 4000);
+    toast("Sleep timer saved"); renderSleep(j); setTimeout(loadSleep, 5000);
+  } catch { toast("Server not reachable", 4000); }
+  finally { btn.disabled = false; }
+});
+setInterval(() => { if (!document.hidden && $("#view-power").classList.contains("active")) loadSleep(); }, 15000);
+
 // ------------------------------------------------ ad blocker and connected devices
 let adBusy = false;
 const num = n => n == null ? "–" : Number(n).toLocaleString();
@@ -1196,6 +1290,82 @@ $$("#histSeg button").forEach(b => b.addEventListener("click", () => {
   histKey = +b.dataset.k; $$("#histSeg button").forEach(x => x.setAttribute("aria-selected", x === b)); drawHistory();
 }));
 setInterval(() => { if (!document.hidden && !$("#app").classList.contains("hidden")) loadHistory(); }, 60000);
+
+const monitorFormatters = {
+  cpu: v => v.toFixed(1) + "%", temp: v => v.toFixed(1) + " °C",
+  memory: v => v.toFixed(1) + "%", disk: bytes, system: bytes, docker: bytes,
+  read: rate, write: rate, receive: rate, send: rate,
+  drive_temp: v => v.toFixed(1) + " °C",
+};
+function renderMonitoring(data) {
+  const values = data.metrics || {};
+  setText("monUpdated", data.available ? "Updated " + new Date(data.time * 1000).toLocaleTimeString() : "Metrics unavailable");
+  for (const [key, format] of Object.entries(monitorFormatters)) {
+    setText("mon-" + key, values[key] == null ? "–" : format(values[key]));
+  }
+  setText("mon-smart", values.smart == null ? "Unavailable" : values.smart === 1 ? "Passed" : "Failing");
+  setText("mon-backup", !data.available ? "Unavailable" : values.backup ? new Date(values.backup * 1000).toLocaleString() : "No backup recorded");
+  for (const key of ["immich", "coolify", "prometheus", "exporter"]) {
+    const state = data.services?.[key];
+    const label = $("#mon-" + key);
+    label.textContent = state == null ? "Unknown" : state ? "Online" : "Offline";
+    label.style.color = state == null ? "var(--muted)" : state ? "var(--green)" : "var(--red)";
+  }
+  const link = $("#monImmichLink");
+  link.classList.toggle("hidden", !data.immich_url);
+  if (data.immich_url) link.href = data.immich_url;
+}
+let monitorHistoryRequest = 0;
+async function loadMonitoringHistory() {
+  const request = ++monitorHistoryRequest;
+  const metric = $("#monMetric").value;
+  const params = new URLSearchParams({ metric, range: $("#monRange").value });
+  const line = $("#monChart .line");
+  line.setAttribute("d", "");
+  setText("monLegend", "Loading history…");
+  try {
+    const response = await api("/api/monitoring/history?" + params);
+    if (!response.ok) throw new Error("History unavailable");
+    const data = await response.json();
+    if (request !== monitorHistoryRequest) return;
+    const points = data.points.filter(([, value]) => value != null);
+    if (!points.length) return setText("monLegend", "No samples for this period yet");
+    const values = points.map(([, value]) => value);
+    const low = Math.min(...values), high = Math.max(...values);
+    const pad = Math.max((high - low) * .1, Math.abs(high) * .01, .01);
+    const end = Date.now() / 1000, start = end - data.duration;
+    const format = monitorFormatters[metric];
+    let previous = null;
+    const path = points.map(([time, value]) => {
+      const command = previous != null && time - previous <= data.step * 1.5 ? "L" : "M";
+      previous = time;
+      const x = Math.max(0, Math.min(600, (time - start) / data.duration * 600));
+      const y = 145 - (value - low + pad) / (high - low + 2 * pad) * 135;
+      return command + x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    line.setAttribute("d", path);
+    setText("monLegend", `Latest ${format(values.at(-1))} · Low ${format(low)} · High ${format(high)}`);
+  } catch {
+    if (request === monitorHistoryRequest) setText("monLegend", "Metric history unavailable");
+  }
+}
+async function refreshMonitoring() {
+  loadMonitoringHistory();
+  try {
+    const response = await api("/api/monitoring");
+    if (response.status === 401) return showLogin(true);
+    if (!response.ok) throw new Error("Metrics unavailable");
+    renderMonitoring(await response.json());
+  } catch { renderMonitoring({}); }
+}
+$("#monMetric").addEventListener("change", loadMonitoringHistory);
+$("#monRange").addEventListener("change", loadMonitoringHistory);
+$("#monNetwork").addEventListener("click", () => showView("network"));
+setInterval(() => {
+  if (!document.hidden && !$("#app").classList.contains("hidden") && $("#view-monitoring").classList.contains("active")) {
+    refreshMonitoring();
+  }
+}, 60000);
 
 // ------------------------------------------------ file browser
 let fbPath = "", fbItems = [], fbSel = null;

@@ -25,5 +25,5 @@
 
 - Confirm the full iPhone upload finished.
 - Confirm Immich keeps uploading automatically while the app is in the background.
-- The Immich, Prometheus/Grafana and Coolify configuration and the dashboard Metrics tab live on the Pi and are not yet in this repository.
+- Update, 24 December: the Immich and Prometheus/Grafana setup and the dashboard Metrics tab are now in this repository, under [homelab/](../homelab/README.md) and `dashboard/`.
 - Website publishing through Coolify is on hold.

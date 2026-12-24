@@ -34,7 +34,8 @@ Cmnd_Alias PIDASH_SVC = /usr/bin/systemctl restart smbd, /usr/bin/systemctl rest
 Cmnd_Alias PIDASH_DISK = /usr/sbin/smartctl -j -H -A -d sat /dev/sd[a-z], /usr/sbin/smartctl -j -H -A /dev/sd[a-z]
 Cmnd_Alias PIDASH_APT = /usr/bin/apt-get update, /usr/bin/apt-get -y upgrade
 Cmnd_Alias PIDASH_SMB = /usr/bin/smbstatus --json
-$APP_USER ALL=(root) NOPASSWD: PIDASH_POWER, PIDASH_SVC, PIDASH_DISK, PIDASH_APT, PIDASH_SMB
+Cmnd_Alias PIDASH_SLEEP = /usr/bin/systemctl stop docker.socket docker containerd, /usr/bin/systemctl start containerd docker, /usr/bin/tee /sys/devices/system/cpu/cpufreq/policy0/scaling_governor
+$APP_USER ALL=(root) NOPASSWD: PIDASH_POWER, PIDASH_SVC, PIDASH_DISK, PIDASH_APT, PIDASH_SMB, PIDASH_SLEEP
 EOF
 sudo visudo -cf "$TMP" >/dev/null   # refuse a broken sudoers file
 sudo install -m 0440 -o root -g root "$TMP" "$SUDOERS"

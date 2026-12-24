@@ -1,0 +1,47 @@
+name: pi-homelab-monitoring
+services:
+  grafana:
+    image: grafana/grafana:${GRAFANA_TAG:?Set GRAFANA_TAG}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      GF_SERVER_HTTP_ADDR: ${TAILSCALE_IP:?Set TAILSCALE_IP}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/homelab/raspberry-pi.json
+    secrets:
+      - grafana_admin_password
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./grafana/provider.yml:/etc/grafana/provisioning/dashboards/homelab.yml:ro
+      - ./grafana/dashboards:/etc/homelab:ro
+  prometheus:
+    image: prom/prometheus:${PROMETHEUS_TAG:?Set PROMETHEUS_TAG}
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+  node-exporter:
+    image: prom/node-exporter:${NODE_EXPORTER_TAG:?Set NODE_EXPORTER_TAG}
+    network_mode: host
+    pid: host
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=127.0.0.1:9100
+      - --collector.textfile.directory=/textfile
+    volumes:
+      - /:/host:ro,rslave
+      - ./textfile:/textfile:ro
+secrets:
+  grafana_admin_password:
+    file: ./secrets/grafana-admin-password
+volumes:
+  grafana_data:
+  prometheus_data:

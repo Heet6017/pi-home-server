@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server  # noqa: E402
@@ -147,6 +148,38 @@ class Throttle(unittest.TestCase):
         self.assertEqual(r["now"], ["under_voltage", "throttled"])
         self.assertEqual(r["since_boot"], ["under_voltage", "throttled"])
         self.assertIsNone(server.decode_throttled(""))
+
+
+class SleepTimer(unittest.TestCase):
+    def test_window_crosses_midnight(self):
+        off, on = server.parse_hhmm("23:00"), server.parse_hhmm("07:00")
+        self.assertTrue(server.in_sleep_window(server.parse_hhmm("23:00"), off, on))
+        self.assertTrue(server.in_sleep_window(server.parse_hhmm("02:30"), off, on))
+        self.assertFalse(server.in_sleep_window(server.parse_hhmm("07:00"), off, on))
+        self.assertFalse(server.in_sleep_window(server.parse_hhmm("12:00"), off, on))
+        for bad in ("24:00", "9", "12:60", "", "1:2:3"):
+            self.assertRaises(ValueError, server.parse_hhmm, bad)
+
+    def test_timer_never_on_runs_no_commands(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(server.subprocess, "run") as run:
+            s = server.Schedule(Path(d) / "schedule.json")
+            s.tick()
+            run.assert_not_called()
+            self.assertEqual(s.status()["state"], "awake")
+            self.assertIsNone(s.status()["error"])
+            self.assertRaises(ValueError, s.set, True, "07:00", "7:00")
+
+
+class Monitoring(unittest.TestCase):
+    def test_without_prometheus(self):
+        with mock.patch.object(server, "service_http_ok", return_value=False):
+            m = server.monitoring_snapshot("not-an-ip")
+        self.assertFalse(m["available"])
+        self.assertIsNone(m["immich_url"])
+
+    def test_nan_becomes_none(self):
+        self.assertIsNone(server.monitor_number("NaN"))
+        self.assertEqual(server.monitor_number("1.5"), 1.5)
 
 
 if __name__ == "__main__":
