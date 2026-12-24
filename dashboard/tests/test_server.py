@@ -77,6 +77,15 @@ class Files(unittest.TestCase):
             with self.assertRaises(ValueError):
                 server.safe_path(bad)
 
+    def test_docker_image_is_protected(self):
+        (Path(server.DISK) / server.DOCKER_IMG).write_bytes(b"x")
+        self.assertNotIn(server.DOCKER_IMG, [i["name"] for i in server.list_dir("")["items"]])
+        for path in ("docker-data.img", "/a/../Docker-Data.IMG"):
+            with self.assertRaises(ValueError):
+                server.safe_path(path)
+        with self.assertRaises(ValueError):
+            server.fs_op("trash", "docker-data.img")
+
     def test_list_and_ops(self):
         self.assertEqual([i["name"] for i in server.list_dir("")["items"]], ["a"])
         self.assertEqual(server.fs_op("rename", "a/x.jpg", "y.jpg"), "a/y.jpg")

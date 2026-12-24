@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 (2026-12-24)
+
+- Security: the dashboard no longer lists or serves Docker's disk image, and the homelab guide hides it from Samba
+
 ## 1.3.0 (2026-12-24)
 
 - Dashboard: Metrics tab with live readings, service status and 6-hour to 7-day graphs

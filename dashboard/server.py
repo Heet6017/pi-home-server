@@ -39,6 +39,7 @@ SECRET_FILE = ROOT / "secret.key"
 HISTORY_FILE = ROOT / "history.json"
 PIHOLE_KEY = ROOT / "pihole.key"
 PIHOLE_API = os.environ.get("DASH_PIHOLE_API", "http://127.0.0.1/api")
+DOCKER_IMG = "docker-data.img"  # Docker's disk image (homelab/) holds databases and secrets: never list or serve it
 TRASH = ".dashboard-trash"  # deletes go here first; nothing is erased by one tap
 DEMO = os.environ.get("DASH_DEMO") == "1"  # fake stats, no system commands: try the UI on any PC
 SESSION_DAYS = 30
@@ -306,6 +307,8 @@ def safe_path(rel):
     p = os.path.realpath(os.path.join(root, str(rel or "").replace("\\", "/").lstrip("/")))
     if os.path.commonpath([root, p]) != root:
         raise ValueError("path is outside the disk")
+    if os.path.relpath(p, root).lower() == DOCKER_IMG:
+        raise ValueError("this file is protected")
     return Path(p)
 
 
@@ -319,7 +322,7 @@ def list_dir(rel):
     out = []
     with os.scandir(d) as it:
         for e in it:
-            if e.name in (TRASH, "System Volume Information", "$RECYCLE.BIN") or e.name.endswith(".part"):
+            if e.name in (TRASH, DOCKER_IMG, "System Volume Information", "$RECYCLE.BIN") or e.name.endswith(".part"):
                 continue
             try:
                 st = e.stat()

@@ -18,6 +18,14 @@ Install [Docker Engine](https://docs.docker.com/engine/install/debian/) or [Cool
 
 The data disk is NTFS, and neither Docker's storage nor Immich's database can live on NTFS. The script makes a 150 GB ext4 image file on the disk, mounts it at `/mnt/docker-data`, and moves Docker, containerd and Coolify there. Needs 150 GB free. The old copies stay on the SD card as `*.old-sd` until you delete them. **Read the script first:** it stops Docker and edits `/etc/fstab`; the rollback steps are at the top.
 
+**Hide the image from the file share first.** It holds databases and passwords, and it sits on the disk that Samba shares. Add this line under `[hdd]` in `/etc/samba/smb.conf`, then run `sudo systemctl restart smbd`:
+
+```ini
+veto files = /docker-data.img/
+```
+
+The dashboard (1.3.1 and later) refuses to list, download, rename or delete it. NTFS may not enforce file permissions, so other users on the Pi itself may still be able to read it. A separate ext4 partition avoids that.
+
 ```bash
 sudo bash move-docker-to-hdd.sh
 ```

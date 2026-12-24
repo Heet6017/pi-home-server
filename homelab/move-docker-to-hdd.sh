@@ -21,7 +21,13 @@ mountpoint -q /mnt/hdd || { echo "/mnt/hdd is not mounted"; exit 1; }
 grep -q docker-data /etc/fstab && { echo "fstab already has docker-data lines, stopping"; exit 1; }
 
 echo "== 1/6 creating $SIZE ext4 image on the hard disk"
-fallocate -l "$SIZE" "$IMG"
+(umask 077; fallocate -l "$SIZE" "$IMG")
+chown root:root "$IMG" 2>/dev/null || true
+chmod 600 "$IMG" 2>/dev/null || true
+if [ "$(stat -c '%u:%a' "$IMG")" != "0:600" ]; then
+  echo "WARNING: this mount ignores file permissions, so other users on this Pi can read $IMG."
+  echo "Hide it from Samba too: see homelab/README.md"
+fi
 mkfs.ext4 -q -F -L docker-data "$IMG"
 mkdir -p "$MNT"
 mount -o loop "$IMG" "$MNT"
